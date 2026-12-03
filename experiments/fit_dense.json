@@ -1,0 +1,81 @@
+{
+ "HOP": 5,
+ "LINK_W": 3,
+ "TASK": 30,
+ "TILE_SCALE": 2.0,
+ "rms_log": 0.1695110767981837,
+ "points": [
+  {
+   "label": "chol n=64 unrolled",
+   "silicon": 68444,
+   "model": 67597,
+   "work": 29238,
+   "protocol": 240,
+   "idle": 38118
+  },
+  {
+   "label": "chol n=128 unrolled",
+   "silicon": 200746,
+   "model": 224158,
+   "work": 118485,
+   "protocol": 1230,
+   "idle": 104443
+  },
+  {
+   "label": "chol n=64 2.5D c=4",
+   "silicon": 70458,
+   "model": 71766,
+   "work": 17807,
+   "protocol": 330,
+   "idle": 53629
+  },
+  {
+   "label": "gemm n=64 unrolled",
+   "silicon": 25173,
+   "model": 32660,
+   "work": 30322,
+   "protocol": 300,
+   "idle": 2038
+  },
+  {
+   "label": "chol n=64 role",
+   "silicon": 78048,
+   "model": 72373,
+   "work": 29557,
+   "protocol": 240,
+   "idle": 42576
+  },
+  {
+   "label": "chol n=128 role",
+   "silicon": 230814,
+   "model": 224158,
+   "work": 118485,
+   "protocol": 1230,
+   "idle": 104443
+  },
+  {
+   "label": "chol n=256 role",
+   "silicon": 813996,
+   "model": 887643,
+   "work": 595745,
+   "protocol": 6420,
+   "idle": 285478
+  },
+  {
+   "label": "lu n=128 role",
+   "silicon": 241546,
+   "model": 165474,
+   "work": 81496,
+   "protocol": 1320,
+   "idle": 82657
+  },
+  {
+   "label": "trsm n=64 seg (batch4b)",
+   "silicon": 40184,
+   "model": 46453,
+   "work": 28731,
+   "protocol": 270,
+   "idle": 17452
+  }
+ ]
+}

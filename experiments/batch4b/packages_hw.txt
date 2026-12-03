@@ -1,0 +1,32 @@
+# batch 4b (2026-12-01): the G5-G8 packages regenerated after the batch4 emitter fixes (README_experiments §36).
+# Every package passed the instruction-level executor, selfcheck and the new resource lint (csl_lint L9/L10/L12).
+# Run each twice (REP=1, REP=2).  If a package still fails to compile, send the FULL cslc error (file, function, line)
+# and, for link failures, the linker's size/map output: the resource lint is calibrated on those numbers.
+# --- G5  stencil equations (library pruned by use: no gemm/chol/matvec/@get_dsr code in these files any more)
+heateq9pt_4x6_t2_T30
+heateq9pt_4x6_t2_T30_strips
+heateq9pt_8x8_t8_T10
+heateq9pt_8x8_t8_T10_1d
+grayscott_2x2_t4_T10
+grayscott_4x4_t2_T10
+grayscott_8x8_t8_T10
+swe_2x2_t4_T50
+swe_8x8_t1_T50
+swe_8x8_t4_T10
+# --- G6  SDDMM (n=512 now 37 KB estimate, borderline; n=256 safe) and block SpGEMM at n=256 (n=512 is 60 KB and cannot fit)
+stmt_sddmm_8x8_512_plaw12_K64
+stmt_sddmm_8x8_256_plaw12_K64
+stmt_spgemm_8x8_256_plaw12_nnz
+# --- G7  colour ring vs segments (dispatch now holds only the opcodes of the program; view_dsd only with a view geometry)
+chol_8x8_64_ring
+chol_8x8_64_seg
+chol_8x8_128_ring
+chol_8x8_128_seg
+trsm_8x8_64_ring
+trsm_8x8_64_seg
+chol_generic_cyclic_8x8_128_tiles_ring
+chol_mirror_band_8x8_128_tiles_ring
+chol_mirror_band_8x8_128_tiles
+# --- G8  role 2.5D (wraparound operators removed; the SS<=16 cause is still open, send the error line)
+role_chol25d_c4_s02_8x8_64
+role_chol25d_c4_s02_8x8_128

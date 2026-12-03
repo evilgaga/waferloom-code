@@ -1,0 +1,26 @@
+package,dir,hw_cycles,source
+chol_generic_cyclic_8x8_64_tiles_taskproto,experiments/batch2/hw/chol_generic_cyclic_8x8_64_tiles_taskproto,68444,batch2
+chol_generic_cyclic_8x8_128_tiles_taskproto,experiments/batch2/hw/chol_generic_cyclic_8x8_128_tiles_taskproto,200746,batch2
+role_chol_8x8_64,experiments/batch2/hw/role_chol_8x8_64,78048,batch2b (author-patch copy on the server)
+role_chol_8x8_128,experiments/batch2/hw/role_chol_8x8_128,230814,batch2b (author-patch copy on the server)
+role_chol_8x8_256,experiments/batch2/hw/role_chol_8x8_256,813996,batch2b (author-patch copy on the server)
+role_lu_8x8_128_v1,experiments/batch2/hw/role_lu_8x8_128_v1,241546,batch2b
+gemm_generic_cyclic_8x8_64_tiles,experiments/batch3/hw/gemm_generic_cyclic_8x8_64_tiles,25173,batch3 B4
+gemm_generic_cyclic_8x8_64_tiles_f16,experiments/batch5/hw/gemm_generic_cyclic_8x8_64_tiles_f16,17271,batch5 C
+gemm_generic_cyclic_8x8_128_tiles_f16,experiments/batch5/hw/gemm_generic_cyclic_8x8_128_tiles_f16,134586,batch5 C
+role_gemm_8x8_128_stagger,experiments/batch4/hw/role_gemm_8x8_128_stagger,218569,batch4b G2
+gemv_bine_8x8_64_f16_taskproto,experiments/batch2/hw/gemv_bine_8x8_64_f16_taskproto,392,batch2
+chol_8x8_64_seg,experiments/batch4b/hw/chol_8x8_64_seg,97566,batch4b G7
+trsm_8x8_64_seg,experiments/batch4b/hw/trsm_8x8_64_seg,40184,batch4b G7
+spmv_csr_8x8_512_d05_binary,experiments/batch2/hw/spmv_csr_8x8_512_d05_binary,12383,batch2b E
+spmv_dia_8x8_512_band3_binary,experiments/batch2/hw/spmv_dia_8x8_512_band3_binary,2051,batch2b E
+spmv_auto_8x8_512_plaw12_binary_snake_nnz,experiments/batch2/hw/spmv_auto_8x8_512_plaw12_binary_snake_nnz,7238,batch2b E
+spmv_auto_8x8_512_d05_binary_snake_nnz,experiments/batch4/hw/spmv_auto_8x8_512_d05_binary_snake_nnz,10823,batch4b G4
+spmv_extracted_8x8_512_plaw6,experiments/batch4/hw/spmv_extracted_8x8_512_plaw6,5903,batch4b G1
+spmv_enumerated_8x8_512_plaw6,experiments/batch4/hw/spmv_enumerated_8x8_512_plaw6,6688,batch4b G1
+spmm_csr_8x8_512_d05_N8_binary,experiments/batch2/hw/spmm_csr_8x8_512_d05_N8_binary,21618,batch2b E
+spmm_csr_8x8_512_d05_N32_binary,experiments/batch4/hw/spmm_csr_8x8_512_d05_N32_binary,41816,batch4b G4
+stmt_sddmm_8x8_256_plaw12_K64,experiments/batch4b/hw/stmt_sddmm_8x8_256_plaw12_K64,166126,batch4b
+stmt_spgemm_8x8_256_plaw12_nnz,experiments/batch4b/hw/stmt_spgemm_8x8_256_plaw12_nnz,74225,batch4b
+stencil_col_8x8_Z64_T10,experiments/batch2/hw/stencil_col_8x8_Z64_T10,10564,batch2b H
+tile1_chol_1x1_n16,experiments/batch4/hw/tile1_chol_1x1_n16,10479,batch4b G3

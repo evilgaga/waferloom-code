@@ -1,0 +1,8 @@
+tile1 fit: O_CALL=840.2  O_SQRT=41.9
+  chol8   silicon   3534  lean    1353 (x0.38)  measured    3598 (x1.018)  leave-one-out x1.027
+  chol16  silicon  10479  lean    4748 (x0.45)  measured   10447 (x0.997)  leave-one-out x0.982
+  lu16    silicon   9356  lean    4130 (x0.44)  measured    9324 (x0.997)  leave-one-out x0.979
+  O_CALL=   0: best so far rms 0.237 at (0, 30, 3, 60)
+  O_CALL=  50: best so far rms 0.237 at (0, 30, 3, 60)
+  O_CALL= 100: best so far rms 0.237 at (0, 30, 3, 60)
+  O_CALL= 200: best so far rms 0.237 at (0, 30, 3, 60)

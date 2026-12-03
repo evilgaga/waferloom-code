@@ -1,0 +1,27 @@
+# batch 6 (2026-12-01): the experiments AFTER batch5, generated after the design changes of §40 (ledger).  Run each twice.
+# --- P  DSR calibration (single tile kernel, one @fmacs with k mem4d objects; 2x2 PEs, T=2).  dsr_probe_4 is EXPECTED to fail SS<=16
+#     (lint L9 flags it); whichever of 2 / 3 / 4 is the first failure pins the per-mem4d DSR cost
+dsr_probe_2_mem4d
+dsr_probe_3_mem4d
+dsr_probe_4_mem4d
+# --- A  stencil equations rev3 (2026-12-01, after the batch5 rev1 verdict: mem4d is the wrong DSD kind): every 2-D tile
+#     statement is ONE mem1d sweep over the rectangle (tilegen.FLAT_2D), no mem4d_dsd anywhere in A, B or M; all halo transfers of a side posted in one segment (rectangle hazard test instead of the
+#     bounding span), accumulator DSD built once per kernel, the two ping-pong kernels share one body (code -17..-23%)
+heateq9pt_4x6_t2_T30
+heateq9pt_4x6_t2_T30_strips
+heateq9pt_8x8_t8_T10
+heateq9pt_8x8_t8_T10_1d
+grayscott_2x2_t4_T10
+grayscott_4x4_t2_T10
+grayscott_8x8_t8_T10
+grayscott_8x8_t8_T10_1d
+swe_2x2_t4_T50
+swe_8x8_t1_T50
+swe_8x8_t4_T10
+swe_8x8_t4_T10_1d
+# --- B  role 2.5D rev3 (same kernels as batch5 rev2 plus the kernel slimming)
+role_chol25d_c4_s02_8x8_64
+role_chol25d_c4_s02_8x8_128
+# --- M  the memory decision of the search: GEMM n=128 on the generic path fits a PE at b=16 (24.7 KB) where b=8 did not (44.1 KB, batch2 link failure)
+gemm_generic_cyclic_8x8_128_b16_tiles
+gemm_generic_cyclic_8x8_128_b16_tiles_f16

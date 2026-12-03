@@ -1,0 +1,44 @@
+[
+ {
+  "stage": "csl_tile_exec",
+  "ok": true,
+  "seconds": 0.8,
+  "tail": "materialised b=16 trsmrt     emitted-CSL vs IR max abs diff 1.49e-08  {'vector': 3, 'scalar': 0, 'interchanged': 0}"
+ },
+ {
+  "stage": "blockprog",
+  "ok": true,
+  "seconds": 15.9,
+  "tail": "  PE view (px,py,l)-local == expand: nb=8 2x4 blocked: ok"
+ },
+ {
+  "stage": "layered chol (symbolic 2.5D)",
+  "ok": true,
+  "seconds": 22.4,
+  "tail": "c=4 8x8 nb=16: verify True, numpy vs LAPACK 1.3e-06, pe_view True"
+ },
+ {
+  "stage": "parametric (role model == unrolled)",
+  "ok": true,
+  "seconds": 251.0,
+  "tail": "gemm  nb=16 4x4 blocked: role program vs unrolled numpy max diff 0.0e+00, missing 0; levels 16, sub-steps/PE 16, slot units 8, max msg 4 blocks, descriptor <= 7"
+ },
+ {
+  "stage": "layering rewrite",
+  "ok": true,
+  "seconds": 0.5,
+  "tail": "  8 cyclic       2 mod   (0,2)   (*0+1)                      29    20     15    1408    16252    17075  7.6e-06"
+ },
+ {
+  "stage": "check_role x13",
+  "ok": true,
+  "seconds": 86.9,
+  "tail": "experiments/batch2/hw/role_lu_8x8_128_v1: python print of pe.csl on all PEs vs expected_store (466 blocks): max abs err 0.00e+00"
+ },
+ {
+  "stage": "lint x27",
+  "ok": true,
+  "seconds": 0,
+  "tail": "all OK"
+ }
+]

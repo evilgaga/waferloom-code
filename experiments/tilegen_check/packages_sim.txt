@@ -1,0 +1,10 @@
+# single-PE tilegen bisection (2026-11-25); run with experiments/batch1/run_batch.sh
+experiments/tilegen_check/sim/chol_1x1_n8_materialised
+experiments/tilegen_check/sim/chol_1x1_n8_inline
+experiments/tilegen_check/sim/chol_1x1_n8_dsdswitch
+experiments/tilegen_check/sim/chol_1x1_n16_materialised
+experiments/tilegen_check/sim/chol_1x1_n16_inline
+experiments/tilegen_check/sim/chol_1x1_n16_dsdswitch
+experiments/tilegen_check/sim/lu_1x1_n16_materialised
+experiments/tilegen_check/sim/lu_1x1_n16_inline
+experiments/tilegen_check/sim/lu_1x1_n16_dsdswitch

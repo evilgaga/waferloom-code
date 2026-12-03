@@ -1,0 +1,39 @@
+# batch 5 (2026-12-01): everything still to run on the server after the 2026-12-01 report.  See README.md.
+# Run each twice (REP=1, REP=2).  Any compile failure: send the FULL cslc error (file, function, line); any link
+# failure: send the linker's size/map output.
+# --- A  stencil equations.  rev2 (2026-12-01, after the SS<=16 diagnosis): every kernel holds <= 3 mem4d objects
+#     (tilegen.TILE_DSR_BUDGET), one-row/one-column halo views are mem1d (emit_interp.VIEW_1D), <= 2 rectangular views in
+#     flight; the _1d packages are the all-mem1d A/B of the same three 8x8 configurations.  rev1 of A and B failed SS<=16.
+heateq9pt_4x6_t2_T30
+heateq9pt_4x6_t2_T30_strips
+heateq9pt_8x8_t8_T10
+heateq9pt_8x8_t8_T10_1d
+grayscott_2x2_t4_T10
+grayscott_4x4_t2_T10
+grayscott_8x8_t8_T10
+grayscott_8x8_t8_T10_1d
+swe_2x2_t4_T50
+swe_8x8_t1_T50
+swe_8x8_t4_T10
+swe_8x8_t4_T10_1d
+# --- B  role 2.5D, rev2: tile_add holds 3 mem4d objects (was 4: a duplicated slot for dst == src)
+role_chol25d_c4_s02_8x8_64
+role_chol25d_c4_s02_8x8_128
+# --- C  same precision as WaferLLM / CereSpMM: f16 tile kernels.  Judge by RELATIVE error <= 1e-2 (expected_store is f32)
+#     DONE in rev1: gemm_generic_cyclic_8x8_64_tiles_f16 17,271 (rel err 5.3e-4), gemm_generic_cyclic_8x8_128_tiles_f16 134,586 (2.0e-4)
+spmm_csr_8x8_512_d05_N8_binary_f16
+spmm_csr_8x8_512_plaw12_N8_binary_f16
+spmm_csr_8x8_512_d05_N16_binary_f16
+spmm_csr_8x8_512_plaw12_N16_binary_f16
+spmm_csr_8x8_512_d05_N32_binary_f16
+spmm_csr_8x8_512_plaw12_N32_binary_f16
+gemv_twolevel2_8x8_64_f16_taskproto
+gemv_kary3_8x8_64_f16_taskproto
+# --- D  scale points.  role_chol_8x8_512 is in hw/ but NOT in the run: lint L10 says 70 KB per PE (store 11,776 words
+#     = 46 KB + desc 8 KB); the resident panel buffers grow with nb and do not fit at n=512 on 8x8 until they are reused.
+role_lu_8x8_256
+# --- E  GEMV trees from the shared search with R13 (2026-12-01): the double tree (two halves of the vector, mirrored trees,
+#     opposite directions on the column) against the single tree; model (lean fit): n=64 single 238 < double 256; n=512 double 1,875 < bine 1,909
+gemv_double_bine_8x8_64_f16_taskproto
+gemv_bine_8x8_512_f16_taskproto
+gemv_double_best_8x8_512_f16_taskproto

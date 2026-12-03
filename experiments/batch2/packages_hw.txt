@@ -1,0 +1,105 @@
+# batch 2 (hw): hand-written-form carrier.  Suffixes: (none) = H+D+S defaults; _taskproto = D off; _materialised = H off; _relay = S off
+# --- single PE, one tile-kernel call (tilegen_check v1 measured chol n=8: 3,606 cycles, model 1,542): H alone
+experiments/batch2/hw/tile1_chol_1x1_n8
+experiments/batch2/hw/tile1_chol_1x1_n8_materialised
+experiments/batch2/hw/tile1_chol_1x1_n16
+experiments/batch2/hw/tile1_chol_1x1_n16_materialised
+experiments/batch2/hw/tile1_lu_1x1_n16
+experiments/batch2/hw/tile1_lu_1x1_n16_materialised
+# --- 2 PEs, one transfer between two tile kernels (chol n=16 b=8 on 1x2): the segment protocol D alone
+experiments/batch2/hw/pingpong_chol_1x2_n16
+experiments/batch2/hw/pingpong_chol_1x2_n16_taskproto
+# --- 1x8 line, gemm n=64 b=8 (row multicasts along the line): lowering S alone (segments vs relay)
+experiments/batch2/hw/line_gemm_1x8_n64
+experiments/batch2/hw/line_gemm_1x8_n64_relay
+# --- Cholesky generic cyclic 8x8 tilegen, n=64 / 128 (batch-1 v2: 70,889 / 206,769; official 32,613 / 173,449)
+experiments/batch2/hw/chol_generic_cyclic_8x8_64_tiles
+experiments/batch2/hw/chol_generic_cyclic_8x8_64_tiles_taskproto
+experiments/batch2/hw/chol_generic_cyclic_8x8_64_tiles_materialised
+experiments/batch2/hw/chol_generic_cyclic_8x8_64_tiles_relay
+experiments/batch2/hw/chol_generic_cyclic_8x8_128_tiles
+experiments/batch2/hw/chol_generic_cyclic_8x8_128_tiles_taskproto
+experiments/batch2/hw/chol_generic_cyclic_8x8_128_tiles_materialised
+experiments/batch2/hw/chol_generic_cyclic_8x8_128_tiles_relay
+# --- GEMV bine_line f16 n=64 (batch-1 v2: 392; WaferLLM 238.6; min-PE floor 205): protocol D on the fastest tree
+experiments/batch2/hw/gemv_bine_8x8_64_f16
+experiments/batch2/hw/gemv_bine_8x8_64_f16_taskproto
+# --- stencil5 tilegen streamed halos 8x8 64^2 T=10 (batch-1 v2: 12,478; hand 11,173)
+experiments/batch2/hw/stencil5_8x8_64_T10_tiles
+experiments/batch2/hw/stencil5_8x8_64_T10_tiles_taskproto
+experiments/batch2/hw/stencil5_8x8_64_T10_tiles_materialised
+# --- ROLE PROGRAM (one pe.csl for every PE, per-level descriptors; code O(1) in n).  v2 = prefetch next level's receives before this level's ops; _v1 = WAIT-all only
+experiments/batch2/hw/role_chol_1x2_16
+experiments/batch2/hw/role_chol_1x2_16_v1
+experiments/batch2/hw/role_chol_8x8_64
+experiments/batch2/hw/role_chol_8x8_64_v1
+experiments/batch2/hw/role_chol_8x8_128
+experiments/batch2/hw/role_chol_8x8_128_v1
+experiments/batch2/hw/role_chol_8x8_256
+experiments/batch2/hw/role_lu_8x8_128
+experiments/batch2/hw/role_lu_8x8_128_v1
+experiments/batch2/hw/role_gemm_8x8_128
+experiments/batch2/hw/role_gemm_8x8_128_v1
+# --- 2.5D layering + reduction tree found by layering.py (c=4 interleaved, partials shifted 2 columns, binary tree): model calib2 n=64 30,533 vs 2D 34,905; n=128 92,931 vs 108,722 (segments out of colours at n=128: relay)
+experiments/batch2/hw/chol_25d_c4_mod_s02_binary_8x8_64_tiles
+experiments/batch2/hw/chol_25d_c4_mod_s02_binary_8x8_128_tiles_relay
+# --- the same 2.5D design as a ROLE PROGRAM (symbolic layered Cholesky)
+experiments/batch2/hw/role_chol25d_c4_s02_8x8_64
+experiments/batch2/hw/role_chol25d_c4_s02_8x8_128
+# --- batch 2b (added after submission, 2026-11-26 evening): symmetric-fold placement mirror_band (all 64 PEs at n=128)
+#     NOTE both fell back to the RELAY lowering (segments needs >22 static colours with the folded placement)
+experiments/batch2/hw/chol_mirror_band_8x8_128_tiles
+experiments/batch2/hw/chol_25d_mirror_band_c4_s20_chain_8x8_128_tiles
+# --- batch 2b: stencil with the column-per-PE mapping (3D 6-neighbour Jacobi, 8x8 PEs x Z=64, T=10; same mapping as csl-examples 25-pt / EPCC wse-stencil)
+experiments/batch2/hw/stencil_col_8x8_Z64_T10
+# --- batch 2b: CSR-tile SpMV / SpMM (sparse.py): n=512, element density 5%, binary row reduction
+experiments/batch2/hw/spmv_csr_8x8_512_d05_binary
+experiments/batch2/hw/spmm_csr_8x8_512_d05_N8_binary
+# --- batch 2b: tile FORMAT dimension (csr/coo/ell/dia, auto per tile): band matrix dia vs csr; mixed matrix auto
+experiments/batch2/hw/spmv_dia_8x8_512_band3_binary
+experiments/batch2/hw/spmv_csr_8x8_512_band3_binary
+experiments/batch2/hw/spmm_auto_8x8_512_mix_N8_binary
+# --- batch 2b: stencil EQUATIONS -> DAG (stencil_eq.py): the three Tungsten Aviary apps at their test.rc configurations
+experiments/batch2/hw/heateq9pt_4x6_t2_T30
+experiments/batch2/hw/heateq9pt_8x8_t8_T10
+experiments/batch2/hw/grayscott_2x2_t4_T10
+experiments/batch2/hw/grayscott_8x8_t8_T10
+experiments/batch2/hw/swe_8x8_t1_T50
+experiments/batch2/hw/swe_2x2_t4_T50
+experiments/batch2/hw/swe_8x8_t4_T10
+experiments/batch2/hw/heateq9pt_8x8_t8_T10_1d
+experiments/batch2/hw/heateq9pt_4x6_t2_T30_strips
+experiments/batch2/hw/spmm_csr_8x8_512_d05_N8_binary_xp2
+experiments/batch2/hw/spmm_coo_8x8_512_d05_N8_chain_xp4
+experiments/batch2/hw/spmv_auto_8x8_512_plaw12_binary
+experiments/batch2/hw/spmv_auto_8x8_512_plaw12_binary_snake_nnz
+experiments/batch2/hw/spmv_auto_8x8_512_plaw12_binary_nnz
+experiments/batch2/hw/stmt_spmv_8x8_512_plaw12_binary_nnz
+experiments/batch2/hw/stmt_spmm_8x8_512_plaw12_N8_chain_xp2
+experiments/batch2/hw/stmt_sddmm_8x8_512_plaw12_K64
+experiments/batch2/hw/stmt_spgemm_8x8_512_plaw12_nnz
+experiments/batch2/hw/stmt_spmv_8x8_512_plaw12_binary_nnz_csr
+experiments/batch2/hw/stmt_spmv_8x8_512_plaw12_binary_nnz_sell4
+experiments/batch2/hw/role_gemm_2x2_32
+experiments/batch2/hw/role_gemm_1x8_64
+experiments/batch2/hw/role_gemm_8x8_64
+experiments/batch2/hw/role_gemm_8x8_128_barrier
+experiments/batch2/hw/role_gemm_8x8_128_v1_barrier
+experiments/batch2/hw/role_gemm_2x2_32_barrier
+experiments/batch2/hw/role_gemm_1x8_64_barrier
+experiments/batch2/hw/role_chol_8x8_64_prof
+experiments/batch2/hw/role_chol_8x8_128_prof
+# --- 25. ring-switch lowering (README §27): ring vs segments, same carrier; mirror_band pass-through for the first time
+experiments/batch2/hw/chol_8x8_64_ring
+experiments/batch2/hw/chol_8x8_64_seg
+experiments/batch2/hw/chol_8x8_128_ring
+experiments/batch2/hw/chol_8x8_128_seg
+experiments/batch2/hw/trsm_8x8_64_ring
+experiments/batch2/hw/trsm_8x8_64_seg
+experiments/batch2/hw/chol_generic_cyclic_8x8_128_tiles_ring
+experiments/batch2/hw/chol_mirror_band_8x8_128_tiles_ring
+experiments/batch2/hw/chol_mirror_band_8x8_128_tiles
+# --- 26. two-axis stagger (README §28): the batch-2b tearing appears only with row+column receives in flight together
+experiments/batch2/hw/role_gemm_2x2_32_stagger
+experiments/batch2/hw/role_gemm_8x8_64_stagger
+experiments/batch2/hw/role_gemm_8x8_128_stagger

@@ -1,0 +1,112 @@
+lean-carrier DAG fit on 5 CS-3 f16 unrolled-chain GEMV points: HOP=10 LINK_W=1.0 TASK=30 START=0 matvec rate=0.15 c/flop  rms log err 0.031
+  8x8 n=   64: measured    415  predicted     405  x0.98
+  8x8 n=  128: measured    510  predicted     509  x1.00
+  8x8 n=  256: measured    832  predicted     831  x1.00
+  8x8 n=  512: measured   1984  predicted    1937  x0.98
+  256x256 n= 4096: measured  10802  predicted   11470  x1.06
+
+== P=8 n=64 (partial = 8 words, f16 lean carrier, pass-through hop latency HOP_PT=5.0) ==
+  exhaustive: 328010 trees in 30s
+  hpdc_preorder           285   {'depth': 4, 'max_fanin': 1, 'max_dist': 4, 'hop_sum': 14, 'P': 8}
+  kary(K=3)               288   {'depth': 2, 'max_fanin': 2, 'max_dist': 3, 'hop_sum': 11, 'P': 8}
+  kary(K=4)               301   {'depth': 2, 'max_fanin': 3, 'max_dist': 4, 'hop_sum': 12, 'P': 8}
+  binary(left)            307   {'depth': 3, 'max_fanin': 1, 'max_dist': 4, 'hop_sum': 12, 'P': 8}
+  binary(mid)             307   {'depth': 3, 'max_fanin': 1, 'max_dist': 4, 'hop_sum': 12, 'P': 8}
+  twolevel(g=4)           336   {'depth': 3, 'max_fanin': 2, 'max_dist': 2, 'hop_sum': 10, 'P': 8}
+  twolevel(g=2)           341   {'depth': 3, 'max_fanin': 2, 'max_dist': 4, 'hop_sum': 10, 'P': 8}
+  chain(mid)              405   {'depth': 4, 'max_fanin': 2, 'max_dist': 1, 'hop_sum': 7, 'P': 8}
+  chain(end)              604   {'depth': 7, 'max_fanin': 1, 'max_dist': 1, 'hop_sum': 7, 'P': 8}
+  BEST: exhaustive: 244 cycles   stats {'depth': 4, 'max_fanin': 1, 'max_dist': 2, 'hop_sum': 10, 'P': 8}
+        bracketing ((0+*(1+*2))+*(*(3+*(*4+5))+(*6+7)))
+        measured: our lean chain 415, WaferLLM hand-written 238.6
+
+== P=8 n=512 (partial = 64 words, f16 lean carrier, pass-through hop latency HOP_PT=5.0) ==
+  exhaustive: 328010 trees in 29s
+  kary(K=3)              1699   {'depth': 2, 'max_fanin': 2, 'max_dist': 3, 'hop_sum': 11, 'P': 8}
+  binary(left)           1710   {'depth': 3, 'max_fanin': 1, 'max_dist': 4, 'hop_sum': 12, 'P': 8}
+  binary(mid)            1710   {'depth': 3, 'max_fanin': 1, 'max_dist': 4, 'hop_sum': 12, 'P': 8}
+  kary(K=4)              1768   {'depth': 2, 'max_fanin': 3, 'max_dist': 4, 'hop_sum': 12, 'P': 8}
+  twolevel(g=4)          1803   {'depth': 3, 'max_fanin': 2, 'max_dist': 2, 'hop_sum': 10, 'P': 8}
+  twolevel(g=2)          1808   {'depth': 3, 'max_fanin': 2, 'max_dist': 4, 'hop_sum': 10, 'P': 8}
+  chain(mid)             1937   {'depth': 4, 'max_fanin': 2, 'max_dist': 1, 'hop_sum': 7, 'P': 8}
+  chain(end)             2264   {'depth': 7, 'max_fanin': 1, 'max_dist': 1, 'hop_sum': 7, 'P': 8}
+  hpdc_preorder          2264   {'depth': 7, 'max_fanin': 1, 'max_dist': 1, 'hop_sum': 7, 'P': 8}
+  BEST: exhaustive: 1615 cycles   stats {'depth': 4, 'max_fanin': 1, 'max_dist': 2, 'hop_sum': 10, 'P': 8}
+        bracketing ((0+*(1+*2))+*(*(3+*(*4+5))+(*6+7)))
+        measured: our lean chain 1984, WaferLLM hand-written 1752.3
+
+== P=256 n=4096 (partial = 16 words, f16 lean carrier, pass-through hop latency HOP_PT=1.0) ==
+  twolevel(g=16)         1738   {'depth': 16, 'max_fanin': 2, 'max_dist': 16, 'hop_sum': 480, 'P': 256}
+  twolevel(g=32)         2084   {'depth': 20, 'max_fanin': 2, 'max_dist': 8, 'hop_sum': 472, 'P': 256}
+  twolevel(g=8)          2096   {'depth': 20, 'max_fanin': 2, 'max_dist': 32, 'hop_sum': 472, 'P': 256}
+  twolevel(g=64)         3305   {'depth': 34, 'max_fanin': 2, 'max_dist': 4, 'hop_sum': 444, 'P': 256}
+  twolevel(g=4)          3335   {'depth': 34, 'max_fanin': 2, 'max_dist': 64, 'hop_sum': 444, 'P': 256}
+  twolevel(g=2)          6028   {'depth': 65, 'max_fanin': 2, 'max_dist': 128, 'hop_sum': 382, 'P': 256}
+  chain(mid)            11470   {'depth': 128, 'max_fanin': 2, 'max_dist': 1, 'hop_sum': 255, 'P': 256}
+  chain(end)            22649   {'depth': 255, 'max_fanin': 1, 'max_dist': 1, 'hop_sum': 255, 'P': 256}
+  binary(left)            inf   {'depth': 8, 'max_fanin': 1, 'max_dist': 128, 'hop_sum': 1024, 'P': 256}
+  binary(mid)             inf   {'depth': 8, 'max_fanin': 1, 'max_dist': 128, 'hop_sum': 1024, 'P': 256}
+  kary(K=3)               inf   {'depth': 6, 'max_fanin': 2, 'max_dist': 85, 'hop_sum': 842, 'P': 256}
+  kary(K=4)               inf   {'depth': 4, 'max_fanin': 3, 'max_dist': 128, 'hop_sum': 1024, 'P': 256}
+  kary(K=8)               inf   {'depth': 3, 'max_fanin': 7, 'max_dist': 128, 'hop_sum': 1280, 'P': 256}
+  kary(K=16)              inf   {'depth': 2, 'max_fanin': 15, 'max_dist': 128, 'hop_sum': 2048, 'P': 256}
+  BEST: local search from twolevel(g=8) (iter 1083): 1187 cycles   stats {'depth': 9, 'max_fanin': 6, 'max_dist': 80, 'hop_sum': 1148, 'P': 256}
+        bracketing (P=256: see json)
+        measured: our lean chain 10802, WaferLLM hand-written 1424.1
+
+== P=256 n=4096 (partial = 16 words, f16 lean carrier, pass-through hop latency HOP_PT=5.0) ==
+  twolevel(g=16)         2218   {'depth': 16, 'max_fanin': 2, 'max_dist': 16, 'hop_sum': 480, 'P': 256}
+  twolevel(g=32)         2532   {'depth': 20, 'max_fanin': 2, 'max_dist': 8, 'hop_sum': 472, 'P': 256}
+  twolevel(g=8)          2592   {'depth': 20, 'max_fanin': 2, 'max_dist': 32, 'hop_sum': 472, 'P': 256}
+  twolevel(g=64)         3689   {'depth': 34, 'max_fanin': 2, 'max_dist': 4, 'hop_sum': 444, 'P': 256}
+  twolevel(g=4)          3839   {'depth': 34, 'max_fanin': 2, 'max_dist': 64, 'hop_sum': 444, 'P': 256}
+  twolevel(g=2)          6536   {'depth': 65, 'max_fanin': 2, 'max_dist': 128, 'hop_sum': 382, 'P': 256}
+  chain(mid)            11470   {'depth': 128, 'max_fanin': 2, 'max_dist': 1, 'hop_sum': 255, 'P': 256}
+  chain(end)            22649   {'depth': 255, 'max_fanin': 1, 'max_dist': 1, 'hop_sum': 255, 'P': 256}
+  binary(left)            inf   {'depth': 8, 'max_fanin': 1, 'max_dist': 128, 'hop_sum': 1024, 'P': 256}
+  binary(mid)             inf   {'depth': 8, 'max_fanin': 1, 'max_dist': 128, 'hop_sum': 1024, 'P': 256}
+  kary(K=3)               inf   {'depth': 6, 'max_fanin': 2, 'max_dist': 85, 'hop_sum': 842, 'P': 256}
+  kary(K=4)               inf   {'depth': 4, 'max_fanin': 3, 'max_dist': 128, 'hop_sum': 1024, 'P': 256}
+  kary(K=8)               inf   {'depth': 3, 'max_fanin': 7, 'max_dist': 128, 'hop_sum': 1280, 'P': 256}
+  kary(K=16)              inf   {'depth': 2, 'max_fanin': 15, 'max_dist': 128, 'hop_sum': 2048, 'P': 256}
+  BEST: local search from twolevel(g=8) (iter 3924): 1689 cycles   stats {'depth': 11, 'max_fanin': 6, 'max_dist': 64, 'hop_sum': 1167, 'P': 256}
+        bracketing (P=256: see json)
+        measured: our lean chain 10802, WaferLLM hand-written 1424.1
+
+== P=256 n=4096 (partial = 16 words, f16 lean carrier, pass-through hop latency HOP_PT=20.0) ==
+  twolevel(g=16)         4018   {'depth': 16, 'max_fanin': 2, 'max_dist': 16, 'hop_sum': 480, 'P': 256}
+  twolevel(g=32)         4212   {'depth': 20, 'max_fanin': 2, 'max_dist': 8, 'hop_sum': 472, 'P': 256}
+  twolevel(g=8)          4452   {'depth': 20, 'max_fanin': 2, 'max_dist': 32, 'hop_sum': 472, 'P': 256}
+  twolevel(g=64)         5129   {'depth': 34, 'max_fanin': 2, 'max_dist': 4, 'hop_sum': 444, 'P': 256}
+  twolevel(g=4)          5729   {'depth': 34, 'max_fanin': 2, 'max_dist': 64, 'hop_sum': 444, 'P': 256}
+  twolevel(g=2)          8441   {'depth': 65, 'max_fanin': 2, 'max_dist': 128, 'hop_sum': 382, 'P': 256}
+  chain(mid)            11470   {'depth': 128, 'max_fanin': 2, 'max_dist': 1, 'hop_sum': 255, 'P': 256}
+  chain(end)            22649   {'depth': 255, 'max_fanin': 1, 'max_dist': 1, 'hop_sum': 255, 'P': 256}
+  binary(left)            inf   {'depth': 8, 'max_fanin': 1, 'max_dist': 128, 'hop_sum': 1024, 'P': 256}
+  binary(mid)             inf   {'depth': 8, 'max_fanin': 1, 'max_dist': 128, 'hop_sum': 1024, 'P': 256}
+  kary(K=3)               inf   {'depth': 6, 'max_fanin': 2, 'max_dist': 85, 'hop_sum': 842, 'P': 256}
+  kary(K=4)               inf   {'depth': 4, 'max_fanin': 3, 'max_dist': 128, 'hop_sum': 1024, 'P': 256}
+  kary(K=8)               inf   {'depth': 3, 'max_fanin': 7, 'max_dist': 128, 'hop_sum': 1280, 'P': 256}
+  kary(K=16)              inf   {'depth': 2, 'max_fanin': 15, 'max_dist': 128, 'hop_sum': 2048, 'P': 256}
+  BEST: local search from twolevel(g=16) (iter 3981): 3473 cycles   stats {'depth': 11, 'max_fanin': 6, 'max_dist': 64, 'hop_sum': 1101, 'P': 256}
+        bracketing (P=256: see json)
+        measured: our lean chain 10802, WaferLLM hand-written 1424.1
+
+== P=256 n=4096 (partial = 16 words, f16 lean carrier, pass-through hop latency HOP_PT=45.0) ==
+  twolevel(g=32)         7012   {'depth': 20, 'max_fanin': 2, 'max_dist': 8, 'hop_sum': 472, 'P': 256}
+  twolevel(g=16)         7018   {'depth': 16, 'max_fanin': 2, 'max_dist': 16, 'hop_sum': 480, 'P': 256}
+  twolevel(g=64)         7529   {'depth': 34, 'max_fanin': 2, 'max_dist': 4, 'hop_sum': 444, 'P': 256}
+  twolevel(g=8)          7552   {'depth': 20, 'max_fanin': 2, 'max_dist': 32, 'hop_sum': 472, 'P': 256}
+  twolevel(g=4)          8879   {'depth': 34, 'max_fanin': 2, 'max_dist': 64, 'hop_sum': 444, 'P': 256}
+  chain(mid)            11470   {'depth': 128, 'max_fanin': 2, 'max_dist': 1, 'hop_sum': 255, 'P': 256}
+  twolevel(g=2)         11616   {'depth': 65, 'max_fanin': 2, 'max_dist': 128, 'hop_sum': 382, 'P': 256}
+  chain(end)            22649   {'depth': 255, 'max_fanin': 1, 'max_dist': 1, 'hop_sum': 255, 'P': 256}
+  binary(left)            inf   {'depth': 8, 'max_fanin': 1, 'max_dist': 128, 'hop_sum': 1024, 'P': 256}
+  binary(mid)             inf   {'depth': 8, 'max_fanin': 1, 'max_dist': 128, 'hop_sum': 1024, 'P': 256}
+  kary(K=3)               inf   {'depth': 6, 'max_fanin': 2, 'max_dist': 85, 'hop_sum': 842, 'P': 256}
+  kary(K=4)               inf   {'depth': 4, 'max_fanin': 3, 'max_dist': 128, 'hop_sum': 1024, 'P': 256}
+  kary(K=8)               inf   {'depth': 3, 'max_fanin': 7, 'max_dist': 128, 'hop_sum': 1280, 'P': 256}
+  kary(K=16)              inf   {'depth': 2, 'max_fanin': 15, 'max_dist': 128, 'hop_sum': 2048, 'P': 256}
+  BEST: local search from twolevel(g=8) (iter 1679): 6857 cycles   stats {'depth': 10, 'max_fanin': 6, 'max_dist': 78, 'hop_sum': 1263, 'P': 256}
+        bracketing (P=256: see json)
+        measured: our lean chain 10802, WaferLLM hand-written 1424.1

@@ -1,0 +1,48 @@
+# batch 2 (sim): hand-written-form carrier.  Suffixes: (none) = H+D+S defaults; _taskproto = D off; _materialised = H off; _relay = S off
+# --- single PE, one tile-kernel call (tilegen_check v1 measured chol n=8: 3,606 cycles, model 1,542): H alone
+experiments/batch2/sim/tile1_chol_1x1_n8
+experiments/batch2/sim/tile1_chol_1x1_n8_materialised
+experiments/batch2/sim/tile1_chol_1x1_n16
+experiments/batch2/sim/tile1_chol_1x1_n16_materialised
+experiments/batch2/sim/tile1_lu_1x1_n16
+experiments/batch2/sim/tile1_lu_1x1_n16_materialised
+# --- 2 PEs, one transfer between two tile kernels (chol n=16 b=8 on 1x2): the segment protocol D alone
+experiments/batch2/sim/pingpong_chol_1x2_n16
+experiments/batch2/sim/pingpong_chol_1x2_n16_taskproto
+# --- 1x8 line, gemm n=64 b=8 (row multicasts along the line): lowering S alone (segments vs relay)
+experiments/batch2/sim/line_gemm_1x8_n64
+experiments/batch2/sim/line_gemm_1x8_n64_relay
+# --- Cholesky generic cyclic 8x8 tilegen, n=64 / 128 (batch-1 v2: 70,889 / 206,769; official 32,613 / 173,449)
+experiments/batch2/sim/chol_generic_cyclic_8x8_64_tiles
+experiments/batch2/sim/chol_generic_cyclic_8x8_64_tiles_taskproto
+experiments/batch2/sim/chol_generic_cyclic_8x8_64_tiles_materialised
+experiments/batch2/sim/chol_generic_cyclic_8x8_64_tiles_relay
+experiments/batch2/sim/chol_generic_cyclic_8x8_128_tiles
+experiments/batch2/sim/chol_generic_cyclic_8x8_128_tiles_taskproto
+experiments/batch2/sim/chol_generic_cyclic_8x8_128_tiles_materialised
+experiments/batch2/sim/chol_generic_cyclic_8x8_128_tiles_relay
+# --- GEMV bine_line f16 n=64 (batch-1 v2: 392; WaferLLM 238.6; min-PE floor 205): protocol D on the fastest tree
+experiments/batch2/sim/gemv_bine_8x8_64_f16
+experiments/batch2/sim/gemv_bine_8x8_64_f16_taskproto
+# --- stencil5 tilegen streamed halos 8x8 64^2 T=10 (batch-1 v2: 12,478; hand 11,173)
+experiments/batch2/sim/stencil5_8x8_64_T10_tiles
+experiments/batch2/sim/stencil5_8x8_64_T10_tiles_taskproto
+experiments/batch2/sim/stencil5_8x8_64_T10_tiles_materialised
+# --- ROLE PROGRAM (one pe.csl for every PE, per-level descriptors; code O(1) in n).  v2 = prefetch next level's receives before this level's ops; _v1 = WAIT-all only
+experiments/batch2/sim/role_chol_1x2_16
+experiments/batch2/sim/role_chol_1x2_16_v1
+experiments/batch2/sim/role_chol_8x8_64
+experiments/batch2/sim/role_chol_8x8_64_v1
+experiments/batch2/sim/role_chol_8x8_128
+experiments/batch2/sim/role_chol_8x8_128_v1
+experiments/batch2/sim/role_chol_8x8_256
+experiments/batch2/sim/role_lu_8x8_128
+experiments/batch2/sim/role_lu_8x8_128_v1
+experiments/batch2/sim/role_gemm_8x8_128
+experiments/batch2/sim/role_gemm_8x8_128_v1
+# --- 2.5D layering + reduction tree found by layering.py (c=4 interleaved, partials shifted 2 columns, binary tree): model calib2 n=64 30,533 vs 2D 34,905; n=128 92,931 vs 108,722 (segments out of colours at n=128: relay)
+experiments/batch2/sim/chol_25d_c4_mod_s02_binary_8x8_64_tiles
+experiments/batch2/sim/chol_25d_c4_mod_s02_binary_8x8_128_tiles_relay
+# --- the same 2.5D design as a ROLE PROGRAM (symbolic layered Cholesky)
+experiments/batch2/sim/role_chol25d_c4_s02_8x8_64
+experiments/batch2/sim/role_chol25d_c4_s02_8x8_128

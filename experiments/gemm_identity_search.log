@@ -1,0 +1,31 @@
+256^2 PEs, 4096^3 f16: 969 (member x mapping) points, 139 feasible
+ c layers inlayer      layout     cost   cross   fixed colors    mem  tree
+ 4    1x4    circ interleaved     482k     707     771     22   3584  (*(*0+1)+(*2+3))
+ 4    1x4    circ interleaved     482k     707     771     22   3584  ((*0+1)+*(*2+3))
+ 4    1x4    circ interleaved     482k     707     771     22   3584  (*(0+*1)+(2+*3))
+ 4    1x4    circ interleaved     482k     707     771     22   3584  ((0+*1)+*(2+*3))
+ 4    1x4    circ interleaved     482k     707     771     22   3584  (*0+1+(*2+3))
+ 4    1x4    circ interleaved     482k     707     771     22   3584  (0+*1+(2+*3))
+ 4    1x4    circ interleaved     482k     707     771     22   3584  ((0+*1)+2+*3)
+ 4    1x4    circ interleaved     482k     709     771     22   3584  (*(*0+1)+(2+*3))
+ 4    1x4    circ interleaved     482k     709     771     22   3584  ((*0+1)+*(2+*3))
+ 4    1x4    circ interleaved     482k     709     771     22   3584  (*(0+*1)+(*2+3))
+ 4    1x4    circ interleaved     482k     709     771     22   3584  ((0+*1)+*(*2+3))
+ 4    1x4    circ interleaved     482k     709     771     22   3584  (0+*1+(*2+3))
+
+best feasible point per c (algorithm-layer member = c + tree; mapping = layers/inlayer/layout):
+  c=1:    789k  layers -x- - -  colors 8  mem 768  cross 0  tree -
+  c=2:    584k  layers 1x2 circ interleaved  colors 12  mem 2048  cross 192  tree (*0+1)
+  c=4:    482k  layers 1x4 circ interleaved  colors 22  mem 3584  cross 707  tree (*(*0+1)+(*2+3))
+  c=8: none feasible
+  shipped (CS-3 measured 425,994): rank 55/139  511k  colors 16  cross 705 (fixed-term model 780)
+
+c=4 (2x2) circ interleaved, all 4-leaf trees, best 5 and worst 3 by cross-layer cost:
+   cross    448  colors 20  depth 3  (0+*(1+*(*2+3)))
+   cross    448  colors 20  depth 3  (0+*(1+*(2+*3)))
+   cross    448  colors 20  depth 2  (0+*(1+2+*3))
+   cross    448  colors 20  depth 3  (*(*(*0+1)+2)+3)
+   cross    448  colors 20  depth 3  (*(*(0+*1)+2)+3)
+   cross   1731  colors 16  depth 3  (((*0+1)+*2)+*3)
+   cross   1928  colors 18  depth 3  (*0+((*1+2)+*3))
+   cross   1928  colors 18  depth 3  ((*0+(1+*2))+*3)

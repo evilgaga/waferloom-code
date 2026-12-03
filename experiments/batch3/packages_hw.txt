@@ -1,0 +1,18 @@
+# batch 3 (2026-11-28): see PLAN.md / RECIPE.md
+# --- B4 unrolled-carrier GEMM (fallback for the role gemm tearing)
+experiments/batch3/hw/gemm_generic_cyclic_8x8_64_tiles
+experiments/batch3/hw/gemm_generic_cyclic_8x8_128_tiles
+# --- B2 (synthetic pairs, un-reordered matrices): extractor's design vs best enumerated design, same matrix / x / timing
+#     model (calib2): plaw6 5,800 vs 6,474 (-10.4%); plaw24 10,673 vs 11,569 (-7.7%). Judgment: silicon gap > run-to-run noise on >= 1 pair
+experiments/batch3/hw/spmv_extracted_8x8_512_plaw6
+experiments/batch3/hw/spmv_enumerated_8x8_512_plaw6
+experiments/batch3/hw/spmv_extracted_8x8_512_plaw24
+experiments/batch3/hw/spmv_enumerated_8x8_512_plaw24
+# --- B1 (2026-11-30): same-N pairs against CereSpMM (its Nt = our N); ours f32 csr binary.  N=16 store 2,679/2,553 words (links);
+#     N=32 store 4,727/4,601 words = the unknown zone between 3,008 (linked) and 5,120 (failed) -- try it, N=64 (8,823) was not generated
+experiments/batch3/hw/spmm_csr_8x8_512_d05_N16_binary
+experiments/batch3/hw/spmm_csr_8x8_512_plaw12_N16_binary
+experiments/batch3/hw/spmm_csr_8x8_512_d05_N32_binary
+experiments/batch3/hw/spmm_csr_8x8_512_plaw12_N32_binary
+# --- d05: does the search (auto format + nnz-snake + nnz cut) close HLRS's 4% on the uniform matrix?  pair with spmv_csr_8x8_512_d05_binary 12,383
+experiments/batch3/hw/spmv_auto_8x8_512_d05_binary_snake_nnz

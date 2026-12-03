@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.npy
+*.zip
+# generated packages: regenerate with experiments/*/regen.py
+experiments/*/hw/
+experiments/*/sim/
+experiments/*/failed_ss16/
+compiler/out_*/
+compiler/hw/
+pe_bench/**/out/
+archive/
+# third-party baseline code (baselines/SOURCES.txt); Cerebras Labs SDK material is never redistributed
+baselines/*/
+!baselines/results/

@@ -1,0 +1,72 @@
+# batch 4 (2026-11-30): every package still to run, in run order.  Each line is a directory under experiments/batch4/hw/.
+# Run each package twice (G1 three times); write results_v1/results_hw.csv via run_all.sh.
+# --- G1  B2 extractor vs enumeration (core search claim).  Model (calib2): plaw6 5,800 vs 6,474; plaw24 10,673 vs 11,569
+spmv_extracted_8x8_512_plaw6
+spmv_enumerated_8x8_512_plaw6
+spmv_extracted_8x8_512_plaw24
+spmv_enumerated_8x8_512_plaw24
+# --- G2  two-axis stagger: GEMM role carrier with one message axis per sub-step (tearing mitigation)
+role_gemm_2x2_32_stagger
+role_gemm_8x8_64_stagger
+role_gemm_8x8_128_stagger
+# --- G3  constants: role profile (tsc buckets ops / protocol / idle) and single-PE tile kernels
+role_chol_8x8_64_prof
+role_chol_8x8_128_prof
+tile1_chol_1x1_n8
+tile1_chol_1x1_n8_materialised
+tile1_chol_1x1_n16
+tile1_chol_1x1_n16_materialised
+tile1_lu_1x1_n16
+tile1_lu_1x1_n16_materialised
+# --- G4  sparse external baselines at the same N (CereSpMM Nt = our N) and the d05 search point (vs spmv_csr_8x8_512_d05_binary 12,383)
+spmm_csr_8x8_512_d05_N16_binary
+spmm_csr_8x8_512_plaw12_N16_binary
+spmm_csr_8x8_512_d05_N32_binary
+spmm_csr_8x8_512_plaw12_N32_binary
+spmv_auto_8x8_512_d05_binary_snake_nnz
+# --- G4b (2026-11-30) same precision as WaferLLM / CereSpMM: f16 tile kernels (kernel text = f32 text with f16 builtins, localgen.kernel_library)
+#     expected_store is f32 numpy; judge f16 packages by RELATIVE error (<= 1e-2), the absolute threshold of run.py is for f32.
+#     gemm n=128 f16: store 4,352 words = 8.7 KB (the f32 n=128 failed at 17 KB) -- expected to link
+gemm_generic_cyclic_8x8_64_tiles_f16
+gemm_generic_cyclic_8x8_128_tiles_f16
+spmm_csr_8x8_512_d05_N8_binary_f16
+spmm_csr_8x8_512_plaw12_N8_binary_f16
+spmm_csr_8x8_512_d05_N16_binary_f16
+spmm_csr_8x8_512_plaw12_N16_binary_f16
+# N=32 f16 (2026-12-01): CereSpMM's design point (Nt=32); the N=32 f32 pair ran in batch4 G4 (28,252 / 41,816 d05 N16/N32)
+spmm_csr_8x8_512_d05_N32_binary_f16
+spmm_csr_8x8_512_plaw12_N32_binary_f16
+# --- G4c GEMV: WaferLLM's two-tree (twolevel2) and kary3 on the SAME carrier/protocol as gemv_bine 392 (batch2 taskproto); isolates tree vs carrier
+gemv_twolevel2_8x8_64_f16_taskproto
+gemv_kary3_8x8_64_f16_taskproto
+# --- G5  stencil equations (regenerated after the DSR fix) vs Tungsten simulator: heateq 7,724 / gray-scott 15,816 / swe 24,522 (per-step)
+heateq9pt_4x6_t2_T30
+heateq9pt_4x6_t2_T30_strips
+heateq9pt_8x8_t8_T10
+heateq9pt_8x8_t8_T10_1d
+grayscott_2x2_t4_T10
+grayscott_4x4_t2_T10
+grayscott_8x8_t8_T10
+swe_2x2_t4_T50
+swe_8x8_t1_T50
+swe_8x8_t4_T10
+# --- G6  statement front end (regenerated in the hw dialect): SDDMM / SpGEMM first numbers; the four others re-confirm batch2b
+stmt_sddmm_8x8_512_plaw12_K64
+stmt_spgemm_8x8_512_plaw12_nnz
+stmt_spmv_8x8_512_plaw12_binary_nnz
+stmt_spmv_8x8_512_plaw12_binary_nnz_csr
+stmt_spmv_8x8_512_plaw12_binary_nnz_sell4
+stmt_spmm_8x8_512_plaw12_N8_chain_xp2
+# --- G7  colour ring vs segments (same carrier); TRSM first numbers; mirror_band pass-through (may fail to link)
+chol_8x8_64_ring
+chol_8x8_64_seg
+chol_8x8_128_ring
+chol_8x8_128_seg
+trsm_8x8_64_ring
+trsm_8x8_64_seg
+chol_generic_cyclic_8x8_128_tiles_ring
+chol_mirror_band_8x8_128_tiles_ring
+chol_mirror_band_8x8_128_tiles
+# --- G8  role 2.5D (failed to compile in batch2: send the cslc log)
+role_chol25d_c4_s02_8x8_64
+role_chol25d_c4_s02_8x8_128

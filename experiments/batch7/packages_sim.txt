@@ -1,0 +1,12 @@
+heateq9pt_4x6_t2_T30
+heateq9pt_4x6_t2_T30_strips
+heateq9pt_8x8_t8_T10
+heateq9pt_8x8_t8_T10_1d
+grayscott_2x2_t4_T10
+grayscott_4x4_t2_T10
+grayscott_8x8_t8_T10
+grayscott_8x8_t8_T10_1d
+swe_2x2_t4_T50
+swe_8x8_t1_T50
+swe_8x8_t4_T10
+swe_8x8_t4_T10_1d

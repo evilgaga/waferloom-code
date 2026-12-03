@@ -1,0 +1,18 @@
+# baselines/packages.txt -- one line per baseline run:  <name> <dir> <env for build.sh>
+# dirs are relative to baselines/; official_timed = csl-examples v1.4.0 (simulator SDK 1.4.0 dialect),
+# official_timed_v2.10 = csl-examples v2.10.0 (no .fabric_color, untyped memcpy params: the dialect our hardware stack
+# accepted in batch 1/2).  run_all.sh picks the directory by RUN_TARGET=sim|hw.
+#
+# --- Cholesky, official rank-1 right-looking, f32, static triangular PE layout: N = P * NT   (ours: 8x8 n=64/128/256)
+official_chol_8_n64      cholesky             P=8 NT=8
+official_chol_8_n128     cholesky             P=8 NT=16
+official_chol_8_n256     cholesky             P=8 NT=32
+# --- GEMM, official SUMMA over collectives_2d, f32: M=K=N = P * T      (ours: 8x8 64^3 / 128^3; 256^2 4096^3 is WaferLLM's territory)
+official_gemm_8_n64      gemm-collectives_2d  P=8 T=8
+official_gemm_8_n128     gemm-collectives_2d  P=8 T=16
+official_gemm_8_n256     gemm-collectives_2d  P=8 T=32
+# --- GEMV, official collectives_2d (scatter x/b, broadcast, local fmacs, row reduce, gather y), f32: (P*T)^2 matrix
+official_gemv_8_n64      gemv-collectives_2d  P=8 T=8
+official_gemv_8_n128     gemv-collectives_2d  P=8 T=16
+official_gemv_8_n256     gemv-collectives_2d  P=8 T=32
+official_gemv_8_n512     gemv-collectives_2d  P=8 T=64

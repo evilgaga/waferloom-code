@@ -1,0 +1,49 @@
+# batch 1 (regenerated sim): GEMV reduction trees (search ranking) + Cholesky generic/tilegen vs hand-written lean
+# --- GEMV, 8x8, M=N=64: model ranking searched 244 < kary3 288 < binary 307 < twolevel2 341 (f16 lean constants)
+experiments/gemv_tree/sim/col3_gemv_tree_searched_8x8_64_f16
+experiments/gemv_tree/sim/col3_gemv_tree_kary3_8x8_64_f16
+experiments/gemv_tree/sim/col3_gemv_tree_binary_8x8_64_f16
+experiments/gemv_tree/sim/col3_gemv_tree_twolevel2_8x8_64_f16
+experiments/gemv_tree/sim/col3_gemv_tree_searched_8x8_64_f32
+experiments/gemv_tree/sim/col3_gemv_tree_kary3_8x8_64_f32
+experiments/gemv_tree/sim/col3_gemv_tree_binary_8x8_64_f32
+experiments/gemv_tree/sim/col3_gemv_tree_twolevel2_8x8_64_f32
+# --- SC26 poster families (Pasqualoni/Canini/De Sensi): model bine 292, unbalanced(0.25) 254, twophase(g=4,bine) 297 at n=64 f16
+experiments/gemv_tree/sim/col3_gemv_tree_bine_8x8_64_f16
+experiments/gemv_tree/sim/col3_gemv_tree_unbalanced25_8x8_64_f16
+experiments/gemv_tree/sim/col3_gemv_tree_twophase4bine_8x8_64_f16
+experiments/gemv_tree/sim/col3_gemv_tree_bine_8x8_64_f32
+experiments/gemv_tree/sim/col3_gemv_tree_unbalanced25_8x8_64_f32
+experiments/gemv_tree/sim/col3_gemv_tree_twophase4bine_8x8_64_f32
+# --- streaming: tree searched WITH the streaming lowering in the model (n=64: 217, a different tree); and the old searched tree landed (no fusion)
+experiments/gemv_tree/sim/col3_gemv_tree_searchedstream_8x8_64_f16
+experiments/gemv_tree/sim/col3_gemv_tree_searchedstream_8x8_64_f32
+experiments/gemv_tree/sim/col3_gemv_tree_searched_8x8_64_f16_nostream
+# --- calibration_v2 (refit on the batch-1 CS-3 points with a per-wait SEG term): landed optimum = kary3's shape (410 vs 412, already above);
+#     streamed optimum ((*0+1+2)+*3+(*4+5+(*6+7))) 296 vs chain 315, kary3 346 -- the first tree searched under the refit model
+experiments/gemv_tree/sim/col3_gemv_tree_searchedv2stream_8x8_64_f16
+experiments/gemv_tree/sim/col3_gemv_tree_searchedv2stream_8x8_64_f32
+# --- overlap A/B: the searched tree with the old WAIT-all protocol (no streaming either)
+experiments/gemv_tree/sim/col3_gemv_tree_searched_8x8_64_f16_barrier
+# --- Cholesky, 8x8, f32: official hand-written measured 32,613 (n=64) / 173,449 (n=128) on CS-3
+experiments/generic/sim/chol_generic_cyclic_8x8_64_f32
+experiments/generic/sim/chol_generic_cyclic_8x8_64_f32_tiles
+experiments/generic/sim/chol_generic_blocked_8x8_64_f32
+experiments/generic/sim/chol_generic_cyclic_8x8_128_f32_tiles
+experiments/generic/sim/chol_generic_blocked_8x8_128_f32_tiles
+experiments/chol_3col/sim/col3_chol_cyclic_8x8_64_f32
+experiments/chol_3col/sim/col3_chol_cyclic_8x8_128_f32
+# --- overlap A/B: Cholesky generic cyclic tiles n=64/128 and the hand-written lean n=128 with the old protocol
+experiments/generic/sim/chol_generic_cyclic_8x8_64_f32_tiles_barrier
+experiments/generic/sim/chol_generic_cyclic_8x8_128_f32_tiles_barrier
+experiments/chol_3col/sim/col3_chol_cyclic_8x8_128_f32_barrier
+# --- lowering A/B: the same generic Cholesky (cyclic, tilegen kernels) with pass-through multicasts instead of relay chains
+#     multicast = per-source flooding colors + queue rebinding; segments = static pass-through route per (step, comm) + queue rebinding
+experiments/generic/sim/chol_generic_cyclic_8x8_128_f32_tiles_multicast
+experiments/generic/sim/chol_generic_cyclic_8x8_128_f32_tiles_segments
+experiments/generic/sim/chol_generic_cyclic_8x8_64_f32_tiles_segments
+# --- tilegen fallback form: runtime switch over fixed-length DSDs instead of @set_dsd_length (compile insurance)
+experiments/generic/sim/chol_generic_cyclic_8x8_64_f32_tiles_dsdswitch
+# --- fabric operands: the 5-point stencil as a tilegen kernel reading its four halo strips straight from the input queues
+experiments/stencil/sim/stencil5_8x8_64x64_T10_f32_tiles_streamed
+experiments/stencil/sim/stencil5_8x8_64x64_T10_f32

@@ -1,0 +1,55 @@
+{
+ "O_CALL": 0,
+ "HOP": 5,
+ "LINK_W": 0.5,
+ "TASK": 10,
+ "TILE_SCALE": 1.0,
+ "rms_log": 0.10184924313415654,
+ "points": [
+  {
+   "label": "chol n=64 unrolled",
+   "silicon": 68444,
+   "model": 64790
+  },
+  {
+   "label": "chol n=128 unrolled",
+   "silicon": 200746,
+   "model": 219626
+  },
+  {
+   "label": "chol n=64 2.5D c=4",
+   "silicon": 70458,
+   "model": 68467
+  },
+  {
+   "label": "gemm n=64 unrolled",
+   "silicon": 25173,
+   "model": 30952
+  },
+  {
+   "label": "chol n=64 role",
+   "silicon": 78048,
+   "model": 70748
+  },
+  {
+   "label": "chol n=128 role",
+   "silicon": 230814,
+   "model": 219626
+  },
+  {
+   "label": "chol n=256 role",
+   "silicon": 813996,
+   "model": 873340
+  },
+  {
+   "label": "lu n=128 role",
+   "silicon": 241546,
+   "model": 217359
+  },
+  {
+   "label": "trsm n=64 seg (batch4b)",
+   "silicon": 40184,
+   "model": 44528
+  }
+ ]
+}

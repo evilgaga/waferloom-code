@@ -1,0 +1,18 @@
+// probe: which color ids are user-routable on this stack?  Compile with each MAXC in 8, 16, 21, 24:
+//   cslc ./layout.csl --arch wse3 --fabric-dims=10,4 --fabric-offsets=4,1 --memcpy --channels=1 -o out --params=MAXC:21
+// The first MAXC that fails to compile (or the first rejected @get_color) is the budget.
+param MAXC: i16;
+const memcpy = @import_module("<memcpy/get_params>", .{ .width = 3, .height = 1 });
+layout {
+  @set_rectangle(3, 1);
+  @set_tile_code(0, 0, "pe.csl", .{ .memcpy_params = memcpy.get_params(0) });
+  @set_tile_code(1, 0, "pe.csl", .{ .memcpy_params = memcpy.get_params(1) });
+  @set_tile_code(2, 0, "pe.csl", .{ .memcpy_params = memcpy.get_params(2) });
+  comptime var c: i16 = 0;
+  while (c < MAXC) : (c += 1) {
+    @set_color_config(0, 0, @get_color(c), .{ .routes = .{ .rx = .{RAMP}, .tx = .{EAST} } });
+    @set_color_config(1, 0, @get_color(c), .{ .routes = .{ .rx = .{WEST}, .tx = .{EAST} } });
+    @set_color_config(2, 0, @get_color(c), .{ .routes = .{ .rx = .{WEST}, .tx = .{RAMP} } });
+  }
+  @export_name("f_run", fn()void);
+}
