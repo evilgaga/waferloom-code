@@ -87,5 +87,10 @@ variant new = 今天的 lowering（buffered blocking send + 合并空等待的�
 Tungsten：README 里新增 6 行（heat t16/t32、Gray-Scott 4×4 t16），并给已有配置各补一次 2T。优先级最高：结果直接替换 Table 4 的应用行。
 batch18 已完成（2026-12-05，32/32）。
 
+### batch22：应用改用 100×100 PE（2026-12-05 加入）
+说明：`experiments/batch22/README.md`。14 个包请在服务器生成（`python3 experiments/batch22/regen.py`，本地 numpy 检查超时），SDK 2.10 模拟器，每包 1 次。
+**先跑探测** `heateq9pt_100x100_t2_T30/T60`，报告稳态每步后再跑其余 12 个。Tungsten 100×100 补 5 个 2T（README 列出）。
+生成前先把主工作树更新到最新提交。batch21 已完成（2026-12-05，30 PASS，Gray-Scott 4×4 t16 卡住待查）。
+
 ## 已完成
 - batch8 第一轮（2026-12-03，`results_cs3_20261203T055850Z`，CS-3）：row 6/6 通过；outer 仅 role LU 通过（196,978 对 240,628，1.222×），其余 5 个 `tile_tmp` 未声明，已修复，见第二轮。

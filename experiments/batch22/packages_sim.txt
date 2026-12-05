@@ -1,0 +1,14 @@
+experiments/batch22/sim/heateq9pt_100x100_t2_T30
+experiments/batch22/sim/heateq9pt_100x100_t2_T60
+experiments/batch22/sim/heateq9pt_100x100_t4_T30
+experiments/batch22/sim/heateq9pt_100x100_t4_T60
+experiments/batch22/sim/heateq9pt_100x100_t8_T30
+experiments/batch22/sim/heateq9pt_100x100_t8_T60
+experiments/batch22/sim/grayscott_100x100_t4_T10
+experiments/batch22/sim/grayscott_100x100_t4_T20
+experiments/batch22/sim/grayscott_100x100_t8_T10
+experiments/batch22/sim/grayscott_100x100_t8_T20
+experiments/batch22/sim/swe_100x100_t1_T50
+experiments/batch22/sim/swe_100x100_t1_T100
+experiments/batch22/sim/swe_100x100_t4_T50
+experiments/batch22/sim/swe_100x100_t4_T100
