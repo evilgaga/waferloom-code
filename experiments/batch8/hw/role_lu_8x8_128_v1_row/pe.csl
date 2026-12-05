@@ -1,0 +1,447 @@
+// ROLE PROGRAM (generated): lu parametric cyclic nb=16 b=8 on 8x8 -- one program for every PE
+param memcpy_params;
+param px: i16; param py: i16;
+param row_color: color; param col_color: color;
+param c_init2: color; param c_init3: color; param c_init4: color; param c_init5: color; param c_init6: color; param c_init7: color;
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+const timestamp = @import_module("<time>");
+const math = @import_module("<math>");
+const tile_config = @import_module("<tile_config>");
+const input_queue_config = tile_config.input_queue_config;
+
+const H: i16 = 8; const W: i16 = 8; const NB: i16 = 16; const NBC: i16 = 16; const BB: i16 = 64; const RH: i16 = 2; const RW: i16 = 2;
+const STORE_WORDS: i16 = 1664; const DESC_WORDS: i16 = 525;
+const SLOT_BASE: i16 = 768;
+var store = @zeros([STORE_WORDS]f32);
+var store_ptr: [*]f32 = &store;
+var desc = @zeros([DESC_WORDS]i16);
+var desc_ptr: [*]i16 = &desc;
+var tsc = @zeros([5]u32); var tsc_start = @zeros([3]u16); var tsc_end = @zeros([3]u16);   // [0..2] total 48-bit; [3] ops cycles; [4] protocol cycles (PROFILE)
+const PROFILE: bool = false;
+var pf_a = @zeros([3]u16); var pf_b = @zeros([3]u16);
+// TSC deltas use plain - and + (the appliance cslc lexer rejects the Zig wraparound operators, batch4 emitter bug 1); a kernel run is far below 2^32 cycles
+fn pf_delta() u32 { return (@as(u32, pf_b[0]) | (@as(u32, pf_b[1]) << 16)) - (@as(u32, pf_a[0]) | (@as(u32, pf_a[1]) << 16)); }
+var tsc_ptr: [*]u32 = &tsc;
+var posted: u16 = 0; var done_m: u16 = 0; var wait_mask: u16 = 0;
+
+const iq2 = @get_input_queue(2);
+var fin2 = @get_dsd(fabin_dsd, .{ .extent = 1, .input_queue = iq2 });
+const iq3 = @get_input_queue(3);
+var fin3 = @get_dsd(fabin_dsd, .{ .extent = 1, .input_queue = iq3 });
+const iq4 = @get_input_queue(4);
+var fin4 = @get_dsd(fabin_dsd, .{ .extent = 1, .input_queue = iq4 });
+const iq5 = @get_input_queue(5);
+var fin5 = @get_dsd(fabin_dsd, .{ .extent = 1, .input_queue = iq5 });
+const iq6 = @get_input_queue(6);
+var fin6 = @get_dsd(fabin_dsd, .{ .extent = 1, .input_queue = iq6 });
+const iq7 = @get_input_queue(7);
+var fin7 = @get_dsd(fabin_dsd, .{ .extent = 1, .input_queue = iq7 });
+const oq_row = @get_output_queue(2); const oq_col = @get_output_queue(3);
+var fout_row = @get_dsd(fabout_dsd, .{ .extent = 1, .output_queue = oq_row });
+var fout_col = @get_dsd(fabout_dsd, .{ .extent = 1, .output_queue = oq_col });
+var store0 = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{1} -> store[i] });
+fn mem(off: i16, words: i16) mem1d_dsd {
+    return @set_dsd_length(@increment_dsd_offset(store0, off, f32), @as(u16, words));
+}
+var dsd_l7_s8 = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{7} -> store[i * 8] });
+var dsd_l7_s1 = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{7} -> store[i * 1] });
+var dsd_l64_s1 = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{64} -> store[i * 1] });
+var dsd_l8_s1 = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{8} -> store[i * 1] });
+var dsd_l8_s8 = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{8} -> store[i * 8] });
+
+// ---- tile kernels (tilegen, hoisted form)
+fn tile_lu(A_off: i16) void {
+    var d1 = @increment_dsd_offset(dsd_l7_s8, A_off + (8), f32);
+    var d2 = @increment_dsd_offset(dsd_l7_s1, A_off + (9), f32);
+    var d3 = @increment_dsd_offset(dsd_l7_s1, A_off + (1), f32);
+    { var k: i16 = 0;
+    var d1_k = d1;
+    var d2_k = d2;
+    var d3_k = d3;
+    while (k < 8) : (k += 1) {
+        d1_k = @set_dsd_length(d1_k, @as(u16, (-1 * k) + 7));
+        @fmuls(d1_k, d1_k, 1.0 / store[A_off + ((8 * k)) + (k)]);
+        { var i: i16 = k + 1;
+        var d2_i = @increment_dsd_offset(d2_k, (8 * k), f32);
+        while (i < 8) : (i += 1) {
+            d2_i = @set_dsd_length(d2_i, @as(u16, (-1 * k) + 7));
+            d3_k = @set_dsd_length(d3_k, @as(u16, (-1 * k) + 7));
+            @fmacs(d2_i, d2_i, d3_k, -store[A_off + ((8 * i)) + (k)]);
+            d2_i = @increment_dsd_offset(d2_i, 8, f32);
+        } }
+        d1_k = @increment_dsd_offset(d1_k, 9, f32);
+        d2_k = @increment_dsd_offset(d2_k, 1, f32);
+        d3_k = @increment_dsd_offset(d3_k, 9, f32);
+    } }
+}
+fn tile_trsm_lu(X_off: i16, LU_off: i16, B_off: i16) void {
+    var d3 = @increment_dsd_offset(dsd_l8_s1, X_off + (0), f32);
+    var d4 = @increment_dsd_offset(dsd_l8_s1, X_off + (0), f32);
+    var tv0 = @increment_dsd_offset(dsd_l64_s1, X_off + (0), f32);
+    var tv1 = @increment_dsd_offset(dsd_l64_s1, B_off + (0), f32);
+    @fmovs(tv0, tv1);
+    { var i: i16 = 0;
+    var d3_i = d3;
+    while (i < 8) : (i += 1) {
+        { var k: i16 = 0;
+        var d4_k = d4;
+        while (k < i) : (k += 1) {
+            @fmacs(d3_i, d3_i, d4_k, -store[LU_off + ((8 * i)) + (k)]);
+            d4_k = @increment_dsd_offset(d4_k, 8, f32);
+        } }
+        d3_i = @increment_dsd_offset(d3_i, 8, f32);
+    } }
+}
+fn tile_trsm_ru(X_off: i16, LU_off: i16, B_off: i16) void {
+    var d3 = @increment_dsd_offset(dsd_l8_s8, X_off + (0), f32);
+    var d4 = @increment_dsd_offset(dsd_l8_s8, X_off + (0), f32);
+    var d5 = @increment_dsd_offset(dsd_l8_s8, X_off + (0), f32);
+    var tv0 = @increment_dsd_offset(dsd_l64_s1, X_off + (0), f32);
+    var tv1 = @increment_dsd_offset(dsd_l64_s1, B_off + (0), f32);
+    @fmovs(tv0, tv1);
+    { var j: i16 = 0;
+    var d3_j = d3;
+    var d5_j = d5;
+    while (j < 8) : (j += 1) {
+        { var k: i16 = 0;
+        var d4_k = d4;
+        while (k < j) : (k += 1) {
+            @fmacs(d3_j, d3_j, d4_k, -store[LU_off + ((8 * k)) + (j)]);
+            d4_k = @increment_dsd_offset(d4_k, 1, f32);
+        } }
+        @fmuls(d5_j, d5_j, 1.0 / store[LU_off + ((8 * j)) + (j)]);
+        d3_j = @increment_dsd_offset(d3_j, 1, f32);
+        d5_j = @increment_dsd_offset(d5_j, 1, f32);
+    } }
+}
+fn tile_gemm_sub(C_off: i16, A_off: i16, B_off: i16) void {
+    var d1 = @increment_dsd_offset(dsd_l8_s1, C_off + (0), f32);
+    var d2 = @increment_dsd_offset(dsd_l8_s1, B_off + (0), f32);
+    { var i: i16 = 0;
+    var d1_i = d1;
+    while (i < 8) : (i += 1) {
+        { var kk: i16 = 0;
+        var d2_kk = d2;
+        while (kk < 8) : (kk += 1) {
+            @fmacs(d1_i, d1_i, d2_kk, -store[A_off + ((8 * i)) + (kk)]);
+            d2_kk = @increment_dsd_offset(d2_kk, 8, f32);
+        } }
+        d1_i = @increment_dsd_offset(d1_i, 8, f32);
+    } }
+}
+fn tile_dispatch(a1: i16, a2: i16, a3: i16, a4: i16) void {
+    switch (a1) {
+        0 => { tile_lu(a2); },
+        1 => { tile_trsm_lu(a2, a3, a4); },
+        2 => { tile_trsm_ru(a2, a3, a4); },
+        3 => { tile_gemm_sub(a2, a3, a4); },
+        else => {},
+    }
+}
+
+// ---- runtime state of the role program
+var l: i16 = 0; var L: i16 = 0; var sub: i16 = 0; var nsub: i16 = 0; var dp: i16 = 0;
+var rec_base: i16 = 0; var nkeep: i16 = 0; var ops_rec_base: i16 = 0; var ops_nkeep: i16 = 0;
+var nrecv_cur: i16 = 0; var nsend_cur: i16 = 0; var pre_cur: u16 = 0; var wmask_cur: u16 = 0;
+var prefetched: bool = false; var hdr_read: bool = false; var recvs_posted: bool = false;
+var pre_waited: bool = false;   // the pre-wait for this sub-step has been issued and completed (batch 2, 2026-11-27: without it the
+                                // resume path re-waited for bits that clear_wait() had just consumed -> permanent deadlock on any real block)
+const SBUF_ROW: i16 = 1408; const SBUF_COL: i16 = 1536;
+const PREFETCH: bool = false;
+const BARRIER: bool = false;   // diagnostic (2026-11-27 gemm tearing): every sub-step waits for ALL outstanding microthreads (drains included), not only its own kept receives + sends
+var finished: bool = false;
+
+var so_nm: i16 = -1; var so_i: i16 = -1; var so_j: i16 = -1; var so_off: i16 = 0;   // 1-entry cache: the ops of a level mostly reuse one foreign block
+fn slot_off(nm: i16, i: i16, j: i16) i16 {
+    // the landing slot of a foreign input block at this level (nkeep records [nm i j slot] from rec_base)
+    // only ops_of_level() calls this, so the index is always the one saved for the level whose ops run
+    if (nm == so_nm and i == so_i and j == so_j) { return so_off; }
+    var r: i16 = 0;
+    while (r < ops_nkeep) : (r += 1) {
+        const p = ops_rec_base + 4 * r;
+        if (desc[p] == nm and desc[p + 1] == i and desc[p + 2] == j) { so_nm = nm; so_i = i; so_j = j; so_off = SLOT_BASE + desc[p + 3] * BB; return so_off; }
+    }
+    return SLOT_BASE + 8 * BB;      // not found: scratch (the python mirror asserts instead)
+}
+
+fn ops_of_level() void {
+    const LEV: i16 = l;                 // the level (a program loop variable may be called l)
+    {
+        var k: i16 = 0;
+        var t: i16 = LEV - (0);
+        if (t >= 0 and t % 3 == 0) {
+            k = t / 3;
+            if (0 <= k and k < NB) {
+                if (((k) % H == py and (k) % W == px)) {
+                    tile_dispatch(0, (0 + (((k) / H) * 2 + ((k) / W)) * BB), 0, 0);
+                }
+            }
+        }
+    }
+    {
+        var o1_1: i16 = 0;
+        var o1_2: i16 = 0;
+        var k: i16 = 0;
+        var t: i16 = LEV - (1);
+        if (t >= 0 and t % 3 == 0) {
+            k = t / 3;
+            if (0 <= k and k < NB) {
+                { var j: i16 = (k + 1) + ((px + W * (NB + 2) - (0) - (k + 1)) % W);
+                while (j < NB) : (j += W) {
+                    if (((k) % H == py and (j) % W == px)) {
+                        if (((k) % H == py and (k) % W == px)) {
+                            o1_1 = (0 + (((k) / H) * 2 + ((k) / W)) * BB);
+                        } else {
+                            o1_1 = slot_off(0, k, k);
+                        }
+                        if (((k) % H == py and (j) % W == px)) {
+                            o1_2 = (0 + (((k) / H) * 2 + ((j) / W)) * BB);
+                        } else {
+                            o1_2 = slot_off(0, k, j);
+                        }
+                        tile_dispatch(1, (512 + (((k) / H) * 2 + ((j) / W)) * BB), o1_1, o1_2);
+                    }
+                } }
+            }
+        }
+    }
+    {
+        var o2_1: i16 = 0;
+        var o2_2: i16 = 0;
+        var k: i16 = 0;
+        var t: i16 = LEV - (1);
+        if (t >= 0 and t % 3 == 0) {
+            k = t / 3;
+            if (0 <= k and k < NB) {
+                { var i: i16 = (k + 1) + ((py + H * (NB + 2) - (0) - (k + 1)) % H);
+                while (i < NB) : (i += H) {
+                    if (((i) % H == py and (k) % W == px)) {
+                        if (((k) % H == py and (k) % W == px)) {
+                            o2_1 = (0 + (((k) / H) * 2 + ((k) / W)) * BB);
+                        } else {
+                            o2_1 = slot_off(0, k, k);
+                        }
+                        if (((i) % H == py and (k) % W == px)) {
+                            o2_2 = (0 + (((i) / H) * 2 + ((k) / W)) * BB);
+                        } else {
+                            o2_2 = slot_off(0, i, k);
+                        }
+                        tile_dispatch(2, (256 + (((i) / H) * 2 + ((k) / W)) * BB), o2_1, o2_2);
+                    }
+                } }
+            }
+        }
+    }
+    {
+        var o3_1: i16 = 0;
+        var o3_2: i16 = 0;
+        var k: i16 = 0;
+        var t: i16 = LEV - (2);
+        if (t >= 0 and t % 3 == 0) {
+            k = t / 3;
+            if (0 <= k and k < NB) {
+                { var i: i16 = (k + 1) + ((py + H * (NB + 2) - (0) - (k + 1)) % H);
+                while (i < NB) : (i += H) {
+                    { var j: i16 = (k + 1) + ((px + W * (NB + 2) - (0) - (k + 1)) % W);
+                    while (j < NB) : (j += W) {
+                        if (((i) % H == py and (j) % W == px)) {
+                            if (((i) % H == py and (k) % W == px)) {
+                                o3_1 = (256 + (((i) / H) * 2 + ((k) / W)) * BB);
+                            } else {
+                                o3_1 = slot_off(1, i, k);
+                            }
+                            if (((k) % H == py and (j) % W == px)) {
+                                o3_2 = (512 + (((k) / H) * 2 + ((j) / W)) * BB);
+                            } else {
+                                o3_2 = slot_off(2, k, j);
+                            }
+                            tile_dispatch(3, (0 + (((i) / H) * 2 + ((j) / W)) * BB), o3_1, o3_2);
+                        }
+                    } }
+                } }
+            }
+        }
+    }
+}
+
+fn post_recv(q: i16, col_id: i16, off: i16, words: i16) void {
+    // queue q is bound to colour `col_id` at runtime (`color` itself is a CSL builtin type name: hw cslc rejects shadowing it) (its previous drain, if any, was waited through pre_mask); microthread = q
+    switch (q) {
+            2 => { input_queue_config.encode_input_queue(@as(u16, 2), col_id, false); @fmovs(mem(off, words), @set_dsd_length(fin2, @as(u16, words)), .{ .async = true, .ut_id = @get_ut_id(2), .activate = din2_id }); posted |= 1; },
+            3 => { input_queue_config.encode_input_queue(@as(u16, 3), col_id, false); @fmovs(mem(off, words), @set_dsd_length(fin3, @as(u16, words)), .{ .async = true, .ut_id = @get_ut_id(3), .activate = din3_id }); posted |= 2; },
+            4 => { input_queue_config.encode_input_queue(@as(u16, 4), col_id, false); @fmovs(mem(off, words), @set_dsd_length(fin4, @as(u16, words)), .{ .async = true, .ut_id = @get_ut_id(4), .activate = din4_id }); posted |= 4; },
+            5 => { input_queue_config.encode_input_queue(@as(u16, 5), col_id, false); @fmovs(mem(off, words), @set_dsd_length(fin5, @as(u16, words)), .{ .async = true, .ut_id = @get_ut_id(5), .activate = din5_id }); posted |= 8; },
+            6 => { input_queue_config.encode_input_queue(@as(u16, 6), col_id, false); @fmovs(mem(off, words), @set_dsd_length(fin6, @as(u16, words)), .{ .async = true, .ut_id = @get_ut_id(6), .activate = din6_id }); posted |= 16; },
+            7 => { input_queue_config.encode_input_queue(@as(u16, 7), col_id, false); @fmovs(mem(off, words), @set_dsd_length(fin7, @as(u16, words)), .{ .async = true, .ut_id = @get_ut_id(7), .activate = din7_id }); posted |= 32; },
+        else => {},
+    }
+}
+
+fn read_sub_header() void {
+    // [pre_mask wait_mask nrecv nsend]
+    pre_cur = @as(u16, desc[dp]); wmask_cur = @as(u16, desc[dp + 1]); nrecv_cur = desc[dp + 2]; nsend_cur = desc[dp + 3]; dp += 4; hdr_read = true;
+}
+fn post_recvs() void {
+    // [color unit nblk q]*nrecv : one landing per MESSAGE (nblk blocks back to back)
+    var k: i16 = 0;
+    while (k < nrecv_cur) : (k += 1) { post_recv(desc[dp + 3], desc[dp], SLOT_BASE + desc[dp + 1] * BB, desc[dp + 2] * BB); dp += 4; }
+    recvs_posted = true;
+}
+fn post_sends() void {
+    // per message: [color nblk ut] then [kind nm i j unit]*nblk : assembled in the row/col send buffer unless it
+    // is a single home block (sent in place)
+    var k: i16 = 0;
+    while (k < nsend_cur) : (k += 1) {
+        const col_id = desc[dp]; const nblk = desc[dp + 1]; const ut = desc[dp + 2]; dp += 3;
+        var buf: i16 = SBUF_ROW;
+        if (col_id >= W) { buf = SBUF_COL; }
+        var src: i16 = buf;
+        var t: i16 = 0;
+        while (t < nblk) : (t += 1) {
+            const kind = desc[dp]; const nm = desc[dp + 1]; const i = desc[dp + 2]; const j = desc[dp + 3]; const u = desc[dp + 4]; dp += 5;
+            var off: i16 = 0;
+            if (kind == 0) { off = own_off(nm, i, j); } else { off = SLOT_BASE + u * BB; }
+            if (nblk == 1) { src = off; }
+            else { @fmovs(mem(buf + t * BB, BB), mem(off, BB)); }
+        }
+        post_send(ut, col_id, src, nblk * BB);
+    }
+}
+
+fn post_send(ut: i16, col_id: i16, off: i16, words: i16) void {
+    // microthread id must be comptime: one case per microthread
+    switch (ut) {
+            2 => { if (col_id < W) { @fmovs(@set_dsd_length(fout_row, @as(u16, words)), mem(off, words), .{ .async = true, .ut_id = @get_ut_id(2), .activate = dout_row_id }); posted |= 64; } else { @fmovs(@set_dsd_length(fout_col, @as(u16, words)), mem(off, words), .{ .async = true, .ut_id = @get_ut_id(2), .activate = dout_col_id }); posted |= 128; } },
+            3 => { if (col_id < W) { @fmovs(@set_dsd_length(fout_row, @as(u16, words)), mem(off, words), .{ .async = true, .ut_id = @get_ut_id(3), .activate = dout_row_id }); posted |= 64; } else { @fmovs(@set_dsd_length(fout_col, @as(u16, words)), mem(off, words), .{ .async = true, .ut_id = @get_ut_id(3), .activate = dout_col_id }); posted |= 128; } },
+            4 => { if (col_id < W) { @fmovs(@set_dsd_length(fout_row, @as(u16, words)), mem(off, words), .{ .async = true, .ut_id = @get_ut_id(4), .activate = dout_row_id }); posted |= 64; } else { @fmovs(@set_dsd_length(fout_col, @as(u16, words)), mem(off, words), .{ .async = true, .ut_id = @get_ut_id(4), .activate = dout_col_id }); posted |= 128; } },
+            5 => { if (col_id < W) { @fmovs(@set_dsd_length(fout_row, @as(u16, words)), mem(off, words), .{ .async = true, .ut_id = @get_ut_id(5), .activate = dout_row_id }); posted |= 64; } else { @fmovs(@set_dsd_length(fout_col, @as(u16, words)), mem(off, words), .{ .async = true, .ut_id = @get_ut_id(5), .activate = dout_col_id }); posted |= 128; } },
+            6 => { if (col_id < W) { @fmovs(@set_dsd_length(fout_row, @as(u16, words)), mem(off, words), .{ .async = true, .ut_id = @get_ut_id(6), .activate = dout_row_id }); posted |= 64; } else { @fmovs(@set_dsd_length(fout_col, @as(u16, words)), mem(off, words), .{ .async = true, .ut_id = @get_ut_id(6), .activate = dout_col_id }); posted |= 128; } },
+            7 => { if (col_id < W) { @fmovs(@set_dsd_length(fout_row, @as(u16, words)), mem(off, words), .{ .async = true, .ut_id = @get_ut_id(7), .activate = dout_row_id }); posted |= 64; } else { @fmovs(@set_dsd_length(fout_col, @as(u16, words)), mem(off, words), .{ .async = true, .ut_id = @get_ut_id(7), .activate = dout_col_id }); posted |= 128; } },
+        else => {},
+    }
+}
+fn imax(a: i16, b: i16) i16 { if (a > b) { return a; } return b; }
+fn imin(a: i16, b: i16) i16 { if (a < b) { return a; } return b; }
+
+fn own_off(nm: i16, i: i16, j: i16) i16 {
+    if (nm == 0) { return (0 + (((i) / H) * 2 + ((j) / W)) * BB); }
+    if (nm == 1) { return (256 + (((i) / H) * 2 + ((j) / W)) * BB); }
+    if (nm == 2) { return (512 + (((i) / H) * 2 + ((j) / W)) * BB); }
+    return 0;
+}
+
+fn begin_level() void {
+    nkeep = desc[dp]; dp += 1; rec_base = dp; dp += 4 * nkeep;
+    nsub = desc[dp]; dp += 1; sub = 0;
+}
+
+fn clear_wait() void { posted &= ~wait_mask; done_m &= ~wait_mask; wait_mask = 0; }
+var pf_c = @zeros([3]u16); var pf_d = @zeros([3]u16);
+fn advance_fn() void {
+    if (PROFILE) { timestamp.get_timestamp(&pf_c); }
+    advance_body();
+    if (PROFILE) { timestamp.get_timestamp(&pf_d); tsc[4] += (@as(u32, pf_d[0]) | (@as(u32, pf_d[1]) << 16)) - (@as(u32, pf_c[0]) | (@as(u32, pf_c[1]) << 16)); }
+}
+fn advance_body() void {
+    // state machine.  A sub-step: [pre-wait for drains whose queues it rebinds] -> post receives -> post sends ->
+    // wait (kept receives + sends, WAITM).  v2: the next level's first receives are posted before this level's ops.
+    if (finished) { return; }
+    while (true) {
+        clear_wait();
+        if (sub == nsub) {
+            ops_rec_base = rec_base; ops_nkeep = nkeep;          // the slot index ops_of_level() must use
+            if (l + 1 == L) {
+                so_nm = -1;
+                if (PROFILE) { timestamp.get_timestamp(&pf_a); }
+                ops_of_level();
+                if (PROFILE) { timestamp.get_timestamp(&pf_b); tsc[3] += pf_delta(); }
+                finished = true; finish(); return;
+            }
+            begin_level();                                        // header of level l + 1
+            if (PREFETCH and nsub > 0) {
+                read_sub_header();
+                if ((done_m & pre_cur) == pre_cur) { done_m &= ~pre_cur; post_recvs(); prefetched = true; }   // else: posted later, after the pre-wait
+            }
+            so_nm = -1;
+            if (PROFILE) { timestamp.get_timestamp(&pf_a); }
+            ops_of_level();
+            if (PROFILE) { timestamp.get_timestamp(&pf_b); tsc[3] += pf_delta(); }
+            l += 1;
+        }
+        if (sub < nsub) {
+            if (hdr_read == false) { read_sub_header(); }
+            if (recvs_posted == false) {
+                if (pre_waited == false and (done_m & pre_cur) != pre_cur) { wait_mask = pre_cur; pre_waited = true; return; }   // resume here when the drains are done (clear_wait() will have consumed the bits: do not test them again)
+                pre_waited = false; done_m &= ~pre_cur;
+                post_recvs();
+            }
+            post_sends();
+            wait_mask = wmask_cur; hdr_read = false; recvs_posted = false; prefetched = false; pre_waited = false; sub += 1;
+            if (BARRIER) { wait_mask = posted; }
+        }
+        if (wait_mask != 0) { return; }
+    }
+}
+const din2_id: local_task_id = @get_local_task_id(9);
+task din2() void { done_m |= 1; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const din3_id: local_task_id = @get_local_task_id(10);
+task din3() void { done_m |= 2; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const din4_id: local_task_id = @get_local_task_id(11);
+task din4() void { done_m |= 4; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const din5_id: local_task_id = @get_local_task_id(12);
+task din5() void { done_m |= 8; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const din6_id: local_task_id = @get_local_task_id(13);
+task din6() void { done_m |= 16; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const din7_id: local_task_id = @get_local_task_id(14);
+task din7() void { done_m |= 32; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const dout_row_id: local_task_id = @get_local_task_id(15);
+task dout_row() void { done_m |= 64; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const dout_col_id: local_task_id = @get_local_task_id(16);
+task dout_col() void { done_m |= 128; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const step_id: local_task_id = @get_local_task_id(8);
+task advance() void { if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+
+fn finish() void {
+    timestamp.get_timestamp(&tsc_end);
+    var borrow: u32 = 0;
+    var i: i16 = 0;
+    while (i < 3) : (i += 1) {
+        const a: u32 = @as(u32, tsc_end[i]);
+        const b: u32 = @as(u32, tsc_start[i]) + borrow;
+        if (a >= b) { tsc[i] = a - b; borrow = 0; } else { tsc[i] = a + 65536 - b; borrow = 1; }
+    }
+    if (PROFILE) { tsc[4] -= tsc[3]; }          // the protocol bucket = advance_fn time minus the ops nested in it
+    sys_mod.unblock_cmd_stream();
+}
+
+fn f_run() void {
+    timestamp.enable_tsc();
+    timestamp.get_timestamp(&tsc_start);
+    posted = 0; done_m = 0; wait_mask = 0; finished = false; prefetched = false; hdr_read = false; recvs_posted = false; pre_waited = false;
+    dp = 0; L = desc[dp]; dp += 1; l = 0; begin_level();
+    @activate(step_id);
+}
+
+comptime {
+    @bind_local_task(advance, step_id);
+    @bind_local_task(din2, din2_id);
+    @bind_local_task(din3, din3_id);
+    @bind_local_task(din4, din4_id);
+    @bind_local_task(din5, din5_id);
+    @bind_local_task(din6, din6_id);
+    @bind_local_task(din7, din7_id);
+    @bind_local_task(dout_row, dout_row_id);
+    @bind_local_task(dout_col, dout_col_id);
+    @initialize_queue(iq2, .{ .color = c_init2 });
+    @initialize_queue(iq3, .{ .color = c_init3 });
+    @initialize_queue(iq4, .{ .color = c_init4 });
+    @initialize_queue(iq5, .{ .color = c_init5 });
+    @initialize_queue(iq6, .{ .color = c_init6 });
+    @initialize_queue(iq7, .{ .color = c_init7 });
+    @initialize_queue(oq_row, .{ .color = row_color });
+    @initialize_queue(oq_col, .{ .color = col_color });
+    @export_symbol(store_ptr, "store");
+    @export_symbol(desc_ptr, "desc");
+    @export_symbol(tsc_ptr, "tsc");
+    @export_symbol(f_run);
+}

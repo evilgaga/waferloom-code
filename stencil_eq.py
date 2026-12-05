@@ -31,7 +31,7 @@ import tilegen as TG, blockdag as BD, dataflow as DF
 # (dataflow.view_name; no strip copies, two exchange rounds per phase); "strips" = the first form (xstrip/fillcols/
 # ystrip/fillrows copy kernels + strip blocks), kept for A/B
 HALO = "views"
-BUNDLE_FIELDS = True    # fields exchanged by one phase share one 3-D view per direction (2026-12-02); False = one view per field
+BUNDLE_FIELDS = __import__("os").environ.get("WL_BUNDLE_FIELDS", "0") != "0"   # default OFF since 2026-12-03 (WL_BUNDLE_FIELDS=1 restores the batch7-11 form) (2026-12-03: bundle views are mem4d and overflow SS<=16 on the 2.10 compiler); fields exchanged by one phase share one 3-D view per direction (2026-12-02); False = one view per field
 
 
 class Phase:

@@ -1,0 +1,201 @@
+{
+ "constants": {
+  "HOP": 1.0,
+  "LINK_W": 1.5,
+  "TASK": 45.0,
+  "START": 0.0,
+  "O_DSD_2D": 124.31652187500002,
+  "RATE_2D": 3.959083828125,
+  "RATE_1D": 0.50572265625,
+  "F_SPARSE": 1.0,
+  "R_GEMV": 0.16
+ },
+ "rms_log": 0.10471491570580413,
+ "rms_by_kind": {
+  "dense": 0.11548020046857935,
+  "sparse": 0.09224361850198735,
+  "gemv": 0.0936294879734575
+ },
+ "points": [
+  {
+   "kind": "dense",
+   "label": "chol64 b8 unrolled outer",
+   "silicon": 60745,
+   "model": 57652
+  },
+  {
+   "kind": "dense",
+   "label": "chol64 b8 unrolled row",
+   "silicon": 66370,
+   "model": 67956
+  },
+  {
+   "kind": "dense",
+   "label": "chol128 b8 unrolled outer",
+   "silicon": 173592,
+   "model": 169887
+  },
+  {
+   "kind": "dense",
+   "label": "chol128 b8 unrolled row",
+   "silicon": 196399,
+   "model": 212572
+  },
+  {
+   "kind": "dense",
+   "label": "gemm64 b8 unrolled outer",
+   "silicon": 15851,
+   "model": 20191
+  },
+  {
+   "kind": "dense",
+   "label": "gemm64 b8 unrolled row",
+   "silicon": 25274,
+   "model": 31966
+  },
+  {
+   "kind": "dense",
+   "label": "lu128 b8 role outer",
+   "silicon": 196778,
+   "model": 172459
+  },
+  {
+   "kind": "dense",
+   "label": "lu128 b8 role row",
+   "silicon": 241169,
+   "model": 225448
+  },
+  {
+   "kind": "dense",
+   "label": "chol64 b4 unrolled outer",
+   "silicon": 63265,
+   "model": 67242
+  },
+  {
+   "kind": "dense",
+   "label": "chol64 b4 unrolled row",
+   "silicon": 64478,
+   "model": 60760
+  },
+  {
+   "kind": "dense",
+   "label": "chol64 b4 mirror_band unrolled outer (batch11)",
+   "silicon": 72590,
+   "model": 62469
+  },
+  {
+   "kind": "dense",
+   "label": "chol64 b8 cyclic unrolled outer (batch11)",
+   "silicon": 60874,
+   "model": 57652
+  },
+  {
+   "kind": "dense",
+   "label": "chol128 b8 mirror_band unrolled outer (batch11)",
+   "silicon": 177257,
+   "model": 153592
+  },
+  {
+   "kind": "dense",
+   "label": "lu64 b8 cyclic unrolled outer (batch11)",
+   "silicon": 51701,
+   "model": 50616
+  },
+  {
+   "kind": "dense",
+   "label": "lu128 b8 cyclic unrolled outer (batch11)",
+   "silicon": 176756,
+   "model": 172459
+  },
+  {
+   "kind": "sparse",
+   "label": "spmv_csr_8x8_512_d05_binary",
+   "silicon": 12383,
+   "model": 12525
+  },
+  {
+   "kind": "sparse",
+   "label": "spmv_csr_8x8_512_band3_binary",
+   "silicon": 18170,
+   "model": 18345
+  },
+  {
+   "kind": "sparse",
+   "label": "spmv_dia_8x8_512_band3_binary",
+   "silicon": 2051,
+   "model": 2222
+  },
+  {
+   "kind": "sparse",
+   "label": "spmv_auto_8x8_512_plaw12_binary",
+   "silicon": 11555,
+   "model": 11964
+  },
+  {
+   "kind": "sparse",
+   "label": "spmv_auto_8x8_512_plaw12_binary_nnz",
+   "silicon": 9087,
+   "model": 9065
+  },
+  {
+   "kind": "sparse",
+   "label": "spmv_auto_8x8_512_plaw12_binary_snake_nnz",
+   "silicon": 7238,
+   "model": 7330
+  },
+  {
+   "kind": "sparse",
+   "label": "spmm_csr_8x8_512_d05_N8_binary",
+   "silicon": 21618,
+   "model": 21028
+  },
+  {
+   "kind": "sparse",
+   "label": "spmm_csr_8x8_512_d05_N8_binary_xp2",
+   "silicon": 26782,
+   "model": 22033
+  },
+  {
+   "kind": "sparse",
+   "label": "spmm_coo_8x8_512_d05_N8_chain_xp4",
+   "silicon": 23470,
+   "model": 19619
+  },
+  {
+   "kind": "sparse",
+   "label": "spmm_auto_8x8_512_mix_N8_binary",
+   "silicon": 40124,
+   "model": 43385
+  },
+  {
+   "kind": "gemv",
+   "label": "gemv chain 8x8 n=64",
+   "silicon": 415,
+   "model": 486
+  },
+  {
+   "kind": "gemv",
+   "label": "gemv chain 8x8 n=128",
+   "silicon": 510,
+   "model": 560
+  },
+  {
+   "kind": "gemv",
+   "label": "gemv chain 8x8 n=256",
+   "silicon": 832,
+   "model": 833
+  },
+  {
+   "kind": "gemv",
+   "label": "gemv chain 8x8 n=512",
+   "silicon": 1984,
+   "model": 1912
+  },
+  {
+   "kind": "gemv",
+   "label": "gemv chain 256x256 n=4096",
+   "silicon": 10802,
+   "model": 11844
+  }
+ ]
+}

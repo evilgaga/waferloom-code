@@ -16,6 +16,9 @@ the CSL).  Rules:
   L10 per-PE memory estimate <= MEM_BUDGET: data (store + @zeros arrays + param arrays) + code (statement lines x
      TEXT_BYTES_PER_LINE); W10 above MEM_WARN
   L12 no Zig wraparound operators (-% +%): the appliance cslc lexer rejects them
+  L14 (2026-12-03) at most one mem4d halo-view DSD per file (SS<=16 on the SDK 2.10 compiler)
+  L13 (2026-12-03) every array a DSD's tensor_access reads (`-> name[`) is declared in the file (batch8 on CS-3: the
+     tile scratch `tile_tmp` was pruned from five packages and cslc stopped at "use of undeclared identifier")
 """
 import re, sys, glob, os
 
@@ -93,6 +96,14 @@ def resource_lint(txt, name, d):
     problems = []
     code = "\n".join(ln.split("//")[0] for ln in txt.split("\n"))        # comments excluded
     if re.search(r"[-+]%=?", code): problems.append(f"{name}: L12 Zig wraparound operator (-% / +%)")
+    declared = set(re.findall(r"(?:var|const|param) (\w+)\s*[:=]", code))
+    for arr in sorted(set(re.findall(r"->\s*(\w+)\[", code)) - declared):
+        problems.append(f"{name}: L13 tensor_access reads undeclared array '{arr}'")
+    # L14 (2026-12-03): halo views declared as mem4d DSDs.  The SDK 2.10 compiler rejected every Gray-Scott / SWE package
+    # with two or three of them ("exceeded register limit for file 'SS' with limit 16", batch10/11 report) while the
+    # packages with none passed; WL_BUNDLE_FIELDS=0 keeps every halo view mem1d
+    v4 = re.findall(r"var (view_\w+) = @get_dsd\(mem4d_dsd", code)
+    if len(v4) >= 2: problems.append(f"{name}: L14 {len(v4)} mem4d halo views ({', '.join(v4[:3])}) -- SS<=16 on the 2.10 compiler; generate with WL_BUNDLE_FIELDS=0")
     DSD = r"@(?:get_dsd|increment_dsd_offset|set_dsd_length|set_dsd_base_addr)\(|\bmem\(|\bview_dsd\("
     # names of file-level mem4d DSDs (view_RxC_sS rectangles, dsd2_* tile bases, hand-written ones)
     m4names = set(re.findall(r"(?:var|const) (\w+) = @get_dsd\(mem4d_dsd", code))

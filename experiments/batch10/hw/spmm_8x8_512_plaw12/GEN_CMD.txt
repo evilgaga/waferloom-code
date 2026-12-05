@@ -1,0 +1,2 @@
+# statement front end
+/usr/bin/python3 /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/tensor_stmt.py gen --what spmm --grid 8x8 --n 512 --pattern plaw:12 --N 8 --arch hw --out /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/experiments/batch10/hw/spmm_8x8_512_plaw12

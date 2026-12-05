@@ -1,0 +1,4 @@
+# batch12 SDK-simulator packages
+grayscott_2x2_t4_T20_sim
+heateq9pt_4x6_t2_T60_sim
+swe_8x8_t1_T100_sim

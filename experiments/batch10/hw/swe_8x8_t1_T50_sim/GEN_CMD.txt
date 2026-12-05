@@ -1,0 +1,2 @@
+# same
+/usr/bin/python3 /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/stencil_eq.py --app swe --grid 8x8 --tile 1x1 --T 50 --kernel-form auto --arch sim --out /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/experiments/batch10/hw/swe_8x8_t1_T50_sim

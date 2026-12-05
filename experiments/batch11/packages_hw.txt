@@ -1,0 +1,24 @@
+# batch11 CS-3 packages
+chol_8x8_128/unrolled
+chol_8x8_64/unrolled
+chol_8x8_64_b8/unrolled
+chol_8x8_64_b8/role
+gemv_16x16_256_f16
+gemv_8x8_256_f16
+lu_8x8_128/unrolled
+lu_8x8_128/role
+lu_8x8_64/unrolled
+lu_8x8_64/role
+sddmm_8x8_256_d05_K64
+sddmm_8x8_256_plaw12_K64
+spmm_8x8_512_d05_N32_f16
+spmm_8x8_512_d05_N8_f16
+spmm_8x8_512_plaw12_N32_f16
+spmm_8x8_512_plaw12_N8_f16
+spmv_16x16_1024_plaw12
+spmv_4x4_256_plaw12
+spmv_8x8_512_rmat
+stencil_col_8x8_Z128_T10
+stencil_col_8x8_Z32_T10
+stencil_col_8x8_Z64_T10
+# server-generated first: chol_8x8_256, lu_8x8_256, spmv_8x8_west0497, spmv_8x8_dwt_512

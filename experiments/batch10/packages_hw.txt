@@ -1,0 +1,20 @@
+# batch10: generated here (lint + executor OK)
+chol_8x8_128/unrolled
+chol_8x8_64/unrolled
+gemm_8x8_64/unrolled
+gemv_8x8_64_f16
+grayscott_2x2_t4_T10
+grayscott_2x2_t4_T10_sim
+heateq9pt_4x6_t2_T30
+heateq9pt_4x6_t2_T30_sim
+lu_8x8_128/unrolled
+lu_8x8_128/role
+sddmm_8x8_512_plaw12
+spgemm_8x8_512_plaw12
+spmm_8x8_512_plaw12
+spmv_8x8_512_d05
+spmv_8x8_512_plaw12
+stencil_col_8x8_Z64_T10
+swe_8x8_t1_T50
+swe_8x8_t1_T50_sim
+# generated on the server first (python3 experiments/batch10/regen.py trsm_8x8_128 gemm_8x8_128 chol_8x8_256), then append their dirs

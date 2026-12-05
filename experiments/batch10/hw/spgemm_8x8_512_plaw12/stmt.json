@@ -1,0 +1,15 @@
+{
+ "kernels": [
+  {
+   "stmt": "C[i,k] += A[i,j] * B[j,k]",
+   "formats": [
+    "csr",
+    "csr"
+   ],
+   "out_format": "dense",
+   "name": "k_CAB_csr_csr"
+  }
+ ],
+ "calib2": 26857,
+ "steps": 16
+}

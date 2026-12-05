@@ -34,6 +34,12 @@ def one_column(P, n, tree):
 
 
 def calibrate():
+    """the one model (2026-12-03): the GEMV search ranks trees with cost_dag's constants (experiments/fit_unified.py),
+    not a fit of its own; the previous per-GEMV fit is calibrate_own()"""
+    return dict(HOP=CD.SILICON["HOP"], LINK_W=CD.SILICON["LINK_W"], TASK=CD.SILICON["TASK"], START=CD.START, rate=CD.RATES["matvec"])
+
+
+def calibrate_own():
     pts = {k: one_column(k[0], k[1], RT.chain(0, k[0] - 1, k[0] // 2)) for k in MEAS_F16_LEAN_CHAIN}
     best = None
     for rate in (0.15, 0.185, 0.22, 0.26):

@@ -59,6 +59,13 @@ def cmd_search(a):
         name, t, v, rows = G.search(h, a.n, c, exhaustive=(h <= 8), hop_pt=a.hop_pt)
         for k_ in sorted(rows, key=rows.get)[:8]: print(f"  {k_:18s} {rows[k_]:8.0f}")
         print(f"  BEST {name}: {v:.0f} cycles  {t.bracketing()}  {t.stats()}")
+        # record the pick where `gen gemv --tree searched` reads it (2026-12-03: the search only printed it)
+        import json; fp = f"{HERE}/experiments/gemv_tree_search.json"; db = json.load(open(fp))
+        import reduce_tree_search as RS
+        db["results"][f"{h}x{h}_n{a.n}_hoppt{a.hop_pt}"] = {"best": name, "predicted": v, "stats": t.stats(), "bracketing": t.bracketing() if h <= 16 else None,
+                                                             "families": rows, "tree": G._tree_json(t), "model": "cost_dag.predict (one model)",
+                                                             "top": [{"predicted": c, "tree": G._tree_json(tt)} for c, tt in RS.TOP]}
+        json.dump(db, open(fp, "w"), indent=1)
     elif a.what == "place":
         import dataflow as DF, blockdag as BD, cost_dag as CD
         DF.LITE = False; nb = a.n // a.b; h, w = grid(a.grid)
@@ -154,8 +161,14 @@ def cmd_gen(a):
                  "bine": RT.bine_line(0, h - 1), "unbalanced25": RT.unbalanced(0, h - 1, 0.25, "mid"), "twophase4bine": RT.twophase(h, 4, "bine", "bine")}
         # R13 split trees (2026-12-01): double_<name> = the tree and its mirror on the two halves of the vector (MeshGEMV's shape)
         trees.update({"double_" + k: RT.double(v) for k, v in list(trees.items())})
-        if a.tree in ("searched", "searched_stream", "searched_v2", "searched_v2_stream"):
-            res = json.load(open(f"{HERE}/experiments/gemv_tree_search.json"))["results"]
+        if a.tree.startswith("top:"):             # the k-th best tree of the last `search gemv` (top-K shortlist)
+            import json; res = json.load(open(f"{HERE}/experiments/gemv_tree_search.json"))["results"]
+            t = G.from_json(res[f"{h}x{h}_n{a.n}_hoppt5.0"]["top"][int(a.tree[4:]) - 1]["tree"])
+        elif a.tree.startswith("family:"):          # a named family of the tree search (top-K shortlist, 2026-12-03)
+            import reduce_tree_search as RS
+            fam = RS.named_families(h, a.n // h); fam.update(RS.split_families(dict(fam), 2)); t = fam[a.tree[len("family:"):]]
+        elif a.tree in ("searched", "searched_stream", "searched_v2", "searched_v2_stream"):
+            import json; res = json.load(open(f"{HERE}/experiments/gemv_tree_search.json"))["results"]
             if a.tree.startswith("searched_v2"):           # calibration_v2 (refit on the batch-1 CS-3 points, SEG term)
                 key = f"{h}x{h}_n{a.n}_calib2_{'streamed' if a.tree.endswith('stream') else 'landed'}"
             else:
@@ -178,7 +191,7 @@ def cmd_gen(a):
         if getattr(a, "design", None):
             # explicit design from spmv_extract.py --save: "<file>:<extracted|enumerated>:<reorder>"
             import json; f, kind, ro = a.design.split(":"); d = json.load(open(f))[kind][ro]
-            SP.build_spmv_design(h, w, A, a.N, d, arch, a.out, mode=a.mode, fmt=a.format)
+            SP.build_spmv_design(h, w, A, a.N, d, arch, a.out, mode=a.mode, fmt=a.format, dtype=a.dtype)
         else:
             SP.build_spmv(h, w, A, a.N, a.tree if a.tree in ("chain", "binary") else "chain", arch, a.out, mode=a.mode, fmt=a.format, xp=int(a.xp), reorder_kind=a.reorder, split=a.split, dtype=a.dtype)
     elif a.what == "transpose":
@@ -236,7 +249,7 @@ def cmd_auto(a):
     rows = []
     for b in blocks:
         if a.n % b or a.n // b < max(h, w): continue
-        rs = LY.search(a.alg, a.n // b, b, h, w, tuple(int(x) for x in a.layers.split(",")), tuple(a.trees.split(",")), tuple(a.modes.split(",")), place_kind=a.place, check=True)
+        rs = LY.search(a.alg, a.n // b, b, h, w, tuple(int(x) for x in a.layers.split(",")), tuple(a.trees.split(",")), tuple(a.modes.split(",")), place_kind=a.place, check=not a.no_check)
         for r in rs: r["b"] = b
         rows += rs
     # memory feasibility first (2026-12-01): candidates whose unrolled program would not fit a PE (blockdag.resource_estimate,
@@ -245,15 +258,44 @@ def cmd_auto(a):
     if not best.get("fits", True): print(f"auto: no candidate fits a PE as an unrolled program (best needs {best['mem_kb']} KB > 44 KB); only the role carrier is emitted")
     print(f"auto: {len(rows)} candidates; best: b={best['b']} place={best['place']} c={best['c']} {best['mode']} shift {best['shift']} tree {best['tree']} -> {LY.RANK} {best[LY.RANK]} (calib2 {best['calib2']}; 2D b={a.b}: {LY.RANK} {next((r[LY.RANK] for r in rows if r['c'] == 1 and r['b'] == a.b), None)})")
     os.makedirs(a.out, exist_ok=True); json.dump({"best": best, "top": rows[:20], "args": vars(a)}, open(f"{a.out}/auto.json", "w"), indent=1, default=str)
-    common = ["--alg", a.alg, "--grid", a.grid, "--n", str(a.n), "--b", str(best["b"]), "--arch", a.arch, "--place", best["place"]]
-    lay = ["--layers", str(best["c"]), "--layer-tree", best.get("family", "binary"), "--layer-mode", best["mode"], "--layer-shift", best["shift"].strip("()")] if best["c"] > 1 else []
-    if best.get("fits", True):
-        cmd = [sys.executable, f"{HERE}/wc.py", "gen", "dag"] + common + ["--tiles"] + lay + ["--out", f"{a.out}/unrolled"]
+
+    def emit(c, out, carrier):
+        common = ["--alg", a.alg, "--grid", a.grid, "--n", str(a.n), "--b", str(c["b"]), "--arch", a.arch, "--place", c["place"], "--dtype", a.dtype]
+        if carrier == "unrolled":
+            lay = ["--layers", str(c["c"]), "--layer-tree", c.get("family", "binary"), "--layer-mode", c["mode"], "--layer-shift", c["shift"].strip("()")] if c["c"] > 1 else []
+            cmd = [sys.executable, f"{HERE}/wc.py", "gen", "dag"] + common + ["--tiles"] + lay + ["--out", out]
+        else:
+            rl = ["--layers", str(c["c"]), "--layer-tree", c.get("family", "binary"), "--layer-shift", c["shift"].strip("()")] if c["c"] > 1 else []
+            if a.alg == "gemm": rl += ["--stagger-axes"]      # the role GEMM tears on CS-3 without the two-axis stagger (batch4 G2)
+            cmd = [sys.executable, f"{HERE}/wc.py", "gen", "role"] + common + rl + ["--out", out]
         print("  " + " ".join(cmd[2:])); subprocess.run(cmd, check=True)
-    if a.role and (best["c"] == 1 or a.alg == "chol") and best["place"] in ("cyclic", "blocked"):
-        rl = ["--layers", str(best["c"]), "--layer-tree", best.get("family", "binary"), "--layer-shift", best["shift"].strip("()")] if best["c"] > 1 else []
-        cmd = [sys.executable, f"{HERE}/wc.py", "gen", "role"] + common + rl + ["--out", f"{a.out}/role"]
-        print("  " + " ".join(cmd[2:])); subprocess.run(cmd, check=True)
+    role_ok = lambda c: (c["c"] == 1 or a.alg == "chol") and c["place"] in ("cyclic", "blocked")
+
+    if getattr(a, "top", 1) > 1:
+        # TOP-K (2026-12-03): the model shortlists, the silicon decides.  K candidates that differ in block size,
+        # placement, layer count or carrier (the unrolled program where it fits a PE, else the role program), each
+        # emitted as its own package; topk.json keeps the model's rank and prediction for the model-vs-silicon check
+        seen, picks = set(), []
+        for r_ in rows:
+            carrier = "unrolled" if r_.get("fits", True) else "role"
+            if carrier == "role" and not role_ok(r_): continue
+            # only an IDENTICAL design is a duplicate (the three layer-tree families collapse to one tree at c=2, so
+            # the search lists that design three times); designs that differ in any parameter are all candidates
+            key = (r_["b"], r_["place"], r_["c"], r_.get("mode"), str(r_.get("shift")), str(r_.get("tree")), carrier)
+            if key in seen: continue
+            seen.add(key); picks.append((r_, carrier))
+            if len(picks) == a.top: break
+        man = []
+        for k, (c, carrier) in enumerate(picks, 1):
+            name = f"r{k}_b{c['b']}_{c['place']}_c{c['c']}_{carrier}" + (f"_{c.get('mode')}_s{str(c.get('shift')).strip('()').replace(',', '')}" if c["c"] > 1 else "")
+            emit(c, f"{a.out}/{name}", carrier)
+            man.append({"rank": k, "package": name, "b": c["b"], "place": c["place"], "c": c["c"], "carrier": carrier,
+                        "tree": c.get("tree"), "mode": c.get("mode"), "shift": c.get("shift"), LY.RANK: c[LY.RANK], "mem_kb": c.get("mem_kb")})
+        json.dump({"rank_by": LY.RANK, "candidates": man, "args": vars(a)}, open(f"{a.out}/topk.json", "w"), indent=1, default=str)
+        print(f"auto: top {len(man)} packages in {a.out}: " + ", ".join(f"{m['package']} ({m[LY.RANK]})" for m in man))
+        return
+    if best.get("fits", True): emit(best, f"{a.out}/unrolled", "unrolled")
+    if a.role and role_ok(best): emit(best, f"{a.out}/role", "role")
     print(f"auto: packages in {a.out}/unrolled" + (f" and {a.out}/role" if a.role else ""))
 
 
@@ -316,6 +358,9 @@ if __name__ == "__main__":
     au.add_argument("--blocks", default=None, help="comma list of block sizes to search (default: just --b)"); au.add_argument("--layers", default="1,2,4"); au.add_argument("--trees", default="binary,bine,chain")
     au.add_argument("--modes", default="mod"); au.add_argument("--place", default="cyclic,mirror_band", help="comma list of placement families to search, or all"); au.add_argument("--arch", default="hw"); au.add_argument("--tiles", action="store_true", default=True)
     au.add_argument("--role", action="store_true", help="also emit the role program (one pe.csl for every PE) when the design allows it"); au.add_argument("--out", required=True)
+    au.add_argument("--top", type=int, default=1, help="emit the K best distinct designs (block size / placement / layers / carrier) as separate packages + topk.json")
+    au.add_argument("--no-check", dest="no_check", action="store_true", help="skip the numpy check of every candidate (the emitted package is still checked by the executor)")
+    au.add_argument("--dtype", default="f32", help="f32 or f16, passed to the emitted packages")
     au.set_defaults(fn=cmd_auto)
     i = sub.add_parser("ir"); i.add_argument("what", choices=["trsm", "gemm", "reduce", "identities", "spmv", "dump"]); i.add_argument("--alg", default="chol", help="dump: chol|trsm|gemm|lu (generic scheduler) | chol_2d|chol_25d|chol_rank1|stencil (hand constructors)")
     i.add_argument("--grid", default="2x2"); i.add_argument("--n", type=int, default=16); i.add_argument("--b", type=int, default=8); i.add_argument("--place", default="cyclic"); i.add_argument("--T", type=int, default=2); i.add_argument("--out", default="experiments/ir2/ir2"); i.set_defaults(fn=cmd_ir)

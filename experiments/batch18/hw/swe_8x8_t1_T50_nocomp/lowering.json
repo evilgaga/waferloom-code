@@ -1,0 +1,1 @@
+{"mode": "segments", "requested_mode": "segments", "fallback": null, "colours": "distinct source colours exceeded the queue budget (queue budget: {'max_recv_colors': 4, 'max_send_colors': 8}); shared colours", "colors": 8, "classes": 16, "prog": 75}

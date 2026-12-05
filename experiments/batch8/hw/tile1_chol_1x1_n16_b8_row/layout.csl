@@ -1,0 +1,12 @@
+// generated (wse3-hw): chol generic cyclic n=16 b=8 LEAN (straight-line)
+const width: i16 = 1;
+const height: i16 = 1;
+const c0: color = @get_color(0);
+const memcpy = @import_module("<memcpy/get_params>", .{ .width = width, .height = height });
+layout {
+  @set_rectangle(width, height);
+  @set_tile_code(0, 0, "pe_class0.csl", .{ .memcpy_params = memcpy.get_params(0), .store_words = 384, .in2_color = c0, .in2_used = false, .in3_color = c0, .in3_used = false, .in4_color = c0, .in4_used = false, .in5_color = c0, .in5_used = false, .in6_color = c0, .in6_used = false, .in7_color = c0, .in7_used = false, .out2_color = c0, .out2_used = false, .out3_color = c0, .out3_used = false, .out4_color = c0, .out4_used = false, .out5_color = c0, .out5_used = false, .out6_color = c0, .out6_used = false, .out7_color = c0, .out7_used = false });
+  @export_name("store", [*]f32, true);
+  @export_name("tsc", [*]u32, true);
+  @export_name("f_run", fn()void);
+}

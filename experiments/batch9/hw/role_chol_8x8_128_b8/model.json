@@ -1,0 +1,14 @@
+{
+ "predicted_cycles": 129203,
+ "dag_calib2": 129203,
+ "dag_lean": 132066,
+ "protocol": "v2",
+ "note": "role program (one pe.csl, params px/py, per-level descriptors). predicted = cost_dag calibration_v2 on the equivalent unrolled schedule; role-specific overhead = sub-steps x SEG_role + drains (to fit)",
+ "store_words": 1408,
+ "desc_words": 570,
+ "levels": 46,
+ "substeps_max_pe": 44,
+ "drains_max_pe": 15,
+ "kept_receives_max_pe": 29,
+ "steps_unrolled": 61
+}

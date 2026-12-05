@@ -1,0 +1,9 @@
+# batch14 SDK 1.4 simulator packages
+grayscott_2x2_t4_T10_nobundle_sim
+grayscott_2x2_t4_T20_nobundle_sim
+grayscott_4x4_t4_T10_nobundle_sim
+grayscott_4x4_t8_T10_nobundle_sim
+swe_2x2_t4_T50_nobundle_sim
+swe_8x8_t1_T100_nobundle_sim
+swe_8x8_t1_T50_nobundle_sim
+swe_8x8_t4_T50_nobundle_sim

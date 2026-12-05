@@ -32,8 +32,12 @@ def _translate(text: str, pyname: str = "_tile"):
         e = re.sub(r"@as\(u16, (.*?)\)$", r"\1", e.strip())
         e = re.sub(r"@as\(u16, ", "(", e)
         e = e.replace("math.sqrt_f32(", "math.sqrt(").replace(", f32)", ")")
+        e = re.sub(r"\bdsd_l(\d+)_s(\d+)_tile_tmp\b", r"DSD(TMPBASE, \1, \2)", e)
+        e = re.sub(r"\bdsd2_(\d+)x(\d+)_s(\d+)_(\d+)_tile_tmp\b", r"DSD(TMPBASE, \2, \4, \1, \3)", e)
+        # file-scope mem4d bases are variables (tilegen advances broadcast bases in place): read their current value
+        e = re.sub(r"\b(dsd2_(\d+)x(\d+)_s(\d+)_(\d+))\b", r"GS.get('\1', DSD(0, \3, \5, \2, \4))", e)
+        e = re.sub(r"\btile_tmp\[", "store[TMPBASE + ", e)
         e = re.sub(r"\bdsd_l(\d+)_s(\d+)\b", r"DSD(0, \1, \2)", e)
-        e = re.sub(r"\bdsd2_(\d+)x(\d+)_s(\d+)_(\d+)\b", r"DSD(0, \2, \4, \1, \3)", e)
         return e
     flat = []
     for raw in text.splitlines()[1:]:
@@ -50,14 +54,18 @@ def _translate(text: str, pyname: str = "_tile"):
         if m: out.append(f"{ind}while {m.group(1)} < {ex(m.group(2))}:"); stack.append(m.group(1)); depth += 1; continue
         if line.startswith("} }"):
             v = stack.pop(); out.append(f"{ind}{v} += 1"); depth -= 1; continue
+        m = re.match(r"const (\w+): i16 = (.*);$", line)
+        if m: out.append(f"{ind}{m.group(1)} = int({ex(m.group(2))})"); continue
         m = re.match(r"var (\w+) = (.*);$", line)
         if m: out.append(f"{ind}{m.group(1)} = {ex(m.group(2))}"); continue
         m = re.match(r"@(fmovs|fadds|fsubs|fmuls|fmacs)\((.*)\);$", line)
         if m: out.append(f"{ind}{m.group(1)}(store, {ex(m.group(2))})"); continue
+        m = re.match(r"(dsd2_\w+) = (.*);$", line)                       # in-place advance of a file-scope base
+        if m: out.append(f"{ind}GS['{m.group(1)}'] = {ex(m.group(2))}"); continue
         m = re.match(r"(\w+) = (.*);$", line)
         if m: out.append(f"{ind}{m.group(1)} = {ex(m.group(2))}"); continue
-        m = re.match(r"store\[(.*?)\] = (.*);$", line)
-        if m: out.append(f"{ind}store[int({ex(m.group(1))})] = {ex(m.group(2))}"); continue
+        m = re.match(r"(store|tile_tmp)\[(.*?)\] = (.*);$", line)
+        if m: out.append(f"{ind}store[int({'TMPBASE + ' if m.group(1) == 'tile_tmp' else ''}{ex(m.group(2))})] = {ex(m.group(3))}"); continue
         m = re.match(r"(tile_\w+)\((.*)\);$", line)                    # call of a split helper (tilegen SPLIT_DSD_EXPRS)
         if m: out.append(f"{ind}{m.group(1)}(store, OFFS)"); continue
         raise ValueError(f"csl_tile_exec: cannot translate: {line}")
@@ -78,11 +86,13 @@ def _env():
 
 def run_text(text: str, store: np.ndarray, offs: dict):
     """text may hold several functions (split helpers followed by the main function); the last one is run"""
-    env = _env(); chunks = re.split(r"(?m)^(?=fn )", text.strip()); chunks = [c for c in chunks if c.strip()]
+    env = _env(); env["TMPBASE"] = int(offs.get("__tmp", 0)); env["GS"] = {}; chunks = re.split(r"(?m)^(?=fn )", text.strip()); chunks = [c for c in chunks if c.strip()]
     for c in chunks[:-1]:
         nm = re.match(r"fn (\w+)", c).group(1); src, _ = _translate(c, nm); exec(src, env)
     src, args = _translate(chunks[-1]); exec(src, env)
     env["_tile"](store, offs)
+    moved = {k: v.off for k, v in env["GS"].items() if v.off != 0}
+    if moved: raise AssertionError(f"file-scope DSD bases not restored: {moved}")
 
 
 def check_kernel(name, shapes, seed=0, form=None):
@@ -101,9 +111,11 @@ def check_kernel(name, shapes, seed=0, form=None):
         if name in ("trsm", "trsmrt", "trsm_lu", "trsm_ru") and a in ("L", "LU"): A = (A + sh[0] * np.eye(sh[0])).astype(np.float32)
         arrays[a] = A
     # flat store: blocks back to back with a gap
-    offs = {}; store = np.zeros(sum(int(np.prod(sh)) + 16 for sh in K.shapes) + 32, np.float32); pos = 8
+    tmpw = sum(int(np.prod(sh)) for sh in getattr(K, "tmp", {}).values())
+    offs = {}; store = np.zeros(sum(int(np.prod(sh)) + 16 for sh in K.shapes) + 32 + tmpw, np.float32); pos = 8
     for a, sh in zip(K.args(), K.shapes):
         offs[a + "_off"] = pos; store[pos:pos + int(np.prod(sh))] = arrays[a].ravel(); pos += int(np.prod(sh)) + 16
+    offs["__tmp"] = pos
     ref = {a: arrays[a].copy() for a in arrays}; tilegen.interpret(K, ref)
     run_text(text, store, offs)
     err = 0.0

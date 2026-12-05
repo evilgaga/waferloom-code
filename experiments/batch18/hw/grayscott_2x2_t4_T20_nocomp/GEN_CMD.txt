@@ -1,0 +1,2 @@
+# batch18 variant nocomp
+env WL_BUNDLE_FIELDS=0 WL_SKIP_COMPUTE=1 /usr/bin/python3 /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/stencil_eq.py --app grayscott --grid 2x2 --tile 4x4 --T 20 --kernel-form auto --arch hw --out /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/experiments/batch18/hw/grayscott_2x2_t4_T20_nocomp

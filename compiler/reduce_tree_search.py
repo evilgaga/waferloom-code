@@ -82,9 +82,23 @@ def mutate(t, rng):
     return RT.mutate(t, rng)
 
 
+TOPK = 4          # every search keeps its K best distinct trees in TOP (2026-12-03: the top-K shortlist measured on CS-3)
+TOP = []
+
+
 def search(P, cost_of_tree, B=None, exhaustive=False, local_iters=4000, seed=0, splits=(1,), feasible=None, verbose=True):
     feas = feasible or queue_feasible
-    cost = lambda t: cost_of_tree(t) if feas(t) else math.inf
+    import heapq, json as _json
+    seen_top = {}; heap = []                             # max-heap on cost (negated) of the K best distinct trees
+    def cost(t):
+        v = cost_of_tree(t) if feas(t) else math.inf
+        if math.isfinite(v):
+            key = _json.dumps(tree_json(t), sort_keys=True)     # only an identical tree is a duplicate
+            if key in seen_top and v < seen_top[key][0]: seen_top[key] = (v, t)
+            elif key not in seen_top and (len(heap) < TOPK or v < -heap[0][0]):
+                seen_top[key] = (v, t); heapq.heappush(heap, (-v, key))
+                if len(heap) > TOPK: _, k_ = heapq.heappop(heap); seen_top.pop(k_, None)
+        return v
     base = named_families(P, B if B is not None else 1)
     if P > 16: base.update(mixed_radix(P))
     fam = {}
@@ -111,6 +125,7 @@ def search(P, cost_of_tree, B=None, exhaustive=False, local_iters=4000, seed=0, 
             if v < cur_c or rng.random() < math.exp(-(v - cur_c) / temp):
                 cur, cur_c = cand, v
                 if v < best_c - 1e-9: best_c, best_t, best_name = v, cand, f"local search from {sname} (iter {it})"
+    TOP[:] = sorted(((seen_top[k][0], seen_top[k][1]) for _, k in heap), key=lambda x: x[0])
     return best_name, best_t, best_c, rows
 
 

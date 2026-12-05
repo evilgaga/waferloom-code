@@ -27,7 +27,7 @@ from __future__ import annotations
 # chol n=64 8x8; the lean constants (HOP 10, LINK_W 1, TASK 30, HOP_PT 5, contention) predict the same order (36,473 vs
 # 36,858) while calib2 predicts the reverse (34,905 vs 30,533).  calib2's 2.5D communication gain is overestimated, so
 # candidates are ranked by "lean"; calib2 stays in the table for the 2D decisions it is calibrated on.
-RANK = "lean"
+RANK = "silicon"          # 2026-12-03: the constant set fitted on the nine CS-3 dense points (cost_dag.SILICON, measured tile costs)
 import os as _os, sys
 _ROOT = _os.path.dirname(_os.path.abspath(__file__)); sys.path.insert(0, _ROOT); sys.path.insert(0, _os.path.join(_ROOT, "compiler"))
 import math, itertools, json
@@ -148,13 +148,16 @@ def evaluate(alg, g, h, w, b, place, ref=None, mats=None):
     BD.tiles_for(S, KERNELS[alg], b)
     cost = CD.simulate(S, 5, 0.5, 5, relay=False, HOP_PT=1, contention=True, SEG=40)
     lean = CD.simulate(S, 10, 1, 30, relay=False, HOP_PT=5, contention=True)
+    ts = CD.TILE_SCALE; CD.TILE_SCALE = CD.SILICON["TILE_SCALE"]
+    try: silicon = CD.simulate(S, **{k: v for k, v in CD.SILICON.items() if k != "TILE_SCALE"})
+    finally: CD.TILE_SCALE = ts
     mc, words = BD.comm_volume(S)
     err = None
     if ref is not None:
         val = MIS.run_numpy(S, mats)
         err = max(float(np.abs(val[bk] - ref[bk]).max()) for bk in ref if bk in val and not bk[0].startswith("P"))
     res = BD.resource_estimate(S, b)          # the memory decision: an unrolled program that does not fit is not a candidate
-    return {"steps": len(S.steps), "multicasts": mc, "dest_words": words, "calib2": round(cost), "lean": round(lean), "ops": len(g.ops), "err": err,
+    return {"steps": len(S.steps), "multicasts": mc, "dest_words": words, "calib2": round(cost), "lean": round(lean), "silicon": round(silicon), "ops": len(g.ops), "err": err,
             "mem_kb": res["mem_kb"], "fits": res["feasible"]}, S
 
 

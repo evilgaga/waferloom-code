@@ -1,0 +1,6 @@
+spmv_enumerated_8x8_497_west0497
+spmv_enumerated_8x8_512_dwt_512
+spmv_enumerated_8x8_512_gre_512
+spmv_extracted_8x8_497_west0497
+spmv_extracted_8x8_512_dwt_512
+spmv_extracted_8x8_512_gre_512

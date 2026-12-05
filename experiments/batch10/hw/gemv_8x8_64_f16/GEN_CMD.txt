@@ -1,0 +1,3 @@
+# reduction-tree search
+/usr/bin/python3 /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/wc.py search gemv --grid 8x8 --n 64
+/usr/bin/python3 /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/wc.py gen gemv --grid 8x8 --n 64 --tree searched --dtype f16 --arch hw --out /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/experiments/batch10/hw/gemv_8x8_64_f16

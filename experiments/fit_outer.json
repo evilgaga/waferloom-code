@@ -1,0 +1,114 @@
+{
+ "O_DSD_2D": 77.1,
+ "RATE_2D": 1.371,
+ "O_DSD_1D": 34.3,
+ "RATE_1D": 0.548,
+ "rms_log": 0.12849520328167446,
+ "rms_log_old": 0.2568963517814167,
+ "points": [
+  {
+   "label": "chol64 b8 unrolled",
+   "form": "outer",
+   "silicon": 60745,
+   "old": 49528,
+   "new": 55828,
+   "set": "fit"
+  },
+  {
+   "label": "chol64 b8 unrolled",
+   "form": "row",
+   "silicon": 66370,
+   "old": 67870,
+   "new": 67455,
+   "set": "fit"
+  },
+  {
+   "label": "chol128 b8 unrolled",
+   "form": "outer",
+   "silicon": 173592,
+   "old": 136524,
+   "new": 162125,
+   "set": "fit"
+  },
+  {
+   "label": "chol128 b8 unrolled",
+   "form": "row",
+   "silicon": 196399,
+   "old": 212512,
+   "new": 210292,
+   "set": "fit"
+  },
+  {
+   "label": "gemm64 b8 unrolled",
+   "form": "outer",
+   "silicon": 15851,
+   "old": 11770,
+   "new": 18697,
+   "set": "fit"
+  },
+  {
+   "label": "gemm64 b8 unrolled",
+   "form": "row",
+   "silicon": 25274,
+   "old": 32732,
+   "new": 31985,
+   "set": "fit"
+  },
+  {
+   "label": "lu128 b8 role",
+   "form": "outer",
+   "silicon": 196778,
+   "old": 133730,
+   "new": 164445,
+   "set": "fit"
+  },
+  {
+   "label": "lu128 b8 role",
+   "form": "row",
+   "silicon": 241169,
+   "old": 228059,
+   "new": 224238,
+   "set": "fit"
+  },
+  {
+   "label": "chol64 b4 unrolled",
+   "form": "outer",
+   "silicon": 63265,
+   "old": 39274,
+   "new": 55563,
+   "set": "fit"
+  },
+  {
+   "label": "chol64 b4 unrolled",
+   "form": "row",
+   "silicon": 64478,
+   "old": 56220,
+   "new": 57980,
+   "set": "fit"
+  },
+  {
+   "label": "chol128 b4 role",
+   "form": "outer",
+   "silicon": 294016,
+   "old": 124259,
+   "new": 203577,
+   "set": "report"
+  },
+  {
+   "label": "chol128 b4 role",
+   "form": "row",
+   "silicon": 297544,
+   "old": 211908,
+   "new": 216078,
+   "set": "report"
+  },
+  {
+   "label": "chol128 b8 role",
+   "form": "row",
+   "silicon": 223926,
+   "old": 212512,
+   "new": 210292,
+   "set": "report"
+  }
+ ]
+}

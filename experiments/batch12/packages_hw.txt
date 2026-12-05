@@ -1,0 +1,13 @@
+# batch12 CS-3 packages (lint + executor OK)
+chol_8x8_128_b8_asyncrecv
+chol_8x8_128_b8_syncrecv
+chol_8x8_64_b8_asyncrecv
+chol_8x8_64_b8_syncrecv
+gemv_16x16_256_f16
+gemv_8x8_128_f16
+gemv_8x8_256_f16
+gemv_8x8_512_f16
+gemv_8x8_64_f16
+gemv_8x8_64_f16_bine
+gemv_8x8_64_f16_double_twolevel2
+gemv_8x8_64_f16_twolevel2

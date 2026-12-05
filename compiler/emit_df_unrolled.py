@@ -17,6 +17,48 @@ import emit_interp
 #   "task":   batch-1 v2 form -- completion task -> @activate(step) -> advance task -> switch -> seg_k.
 PROTOCOL = "direct"
 CHAIN_MAX = 8
+# a compute of a tilegen kernel is a direct call of that kernel with its own arguments (2026-12-02): the tile id is a
+# compile-time constant of the straight-line program, so the 7-argument tile_dispatch switch is not needed here
+# (the role carrier, whose tile ids come from descriptors at run time, keeps it)
+DIRECT_TILE_CALLS = True
+# batch18 (2026-12-04) per-step overhead experiments on the stencil apps (env switches, default = the batch17 code):
+#   (blocking sends are chosen by the lowering: emit_interp.SEND_BUF_WORDS; WL_SEND_BUF_WORDS=0 = batch17 form)
+#   WL_SKIP_COMPUTE=1   drop the tile calls (timing decomposition only: the results are wrong by construction)
+#   WL_SKIP_COMM=1      drop every send/receive (timing decomposition only)
+SKIP_COMPUTE = os.environ.get("WL_SKIP_COMPUTE", "0") != "0"
+SKIP_COMM = os.environ.get("WL_SKIP_COMM", "0") != "0"
+
+
+def merge_trivial(segs, ends):
+    """drop every segment boundary that waits for nothing (2026-12-04).  A boundary after segment k waits for the
+    outstanding async bits (WAIT) or for its mask's outstanding bits (WAITM); with blocking receives (SYNC_RECV) and
+    buffered blocking sends (emit_interp.SEND_BUF_WORDS) a halo round leaves nothing outstanding, so the boundary
+    and its hand-off (completion check, chain call or task activation) go away and a time step is straight-line code.
+    Outstanding bits are tracked statically; the loop head takes the union of the entry state and the state at the
+    loop jump, and no boundary into the loop head is merged (the jump targets it)."""
+    MQ = emit_interp.MAX_Q; QS = list(range(emit_interp.QBASE, emit_interp.QBASE + MQ))
+    def bits_of(row):
+        op = row[0]
+        if SKIP_COMM: return 0
+        if op in (5, 38): return 1 << (MQ + QS.index(row[1]))
+        if op in (6, 39, 28): return 1 << QS.index(row[1])
+        if op == 29: return 1 << QS.index(row[1])
+        return 0
+    head = next((k for k, sg in enumerate(segs) if any(r[0] == 20 for r in sg)), None)
+    # the loop jump (op 21) waits for everything posted before it re-enters the head, so the head is entered with
+    # nothing outstanding on both paths and one forward pass is exact
+    out, needed = 0, []
+    for k, (sg, e) in enumerate(zip(segs, ends)):
+        for r in sg: out |= bits_of(r)
+        nd = out if e is None else (e & out)
+        needed.append(nd); out &= ~nd
+    msegs, mends = [segs[0]], [ends[0]]; mneed = [needed[0]]
+    for k in range(1, len(segs)):
+        if mneed[-1] == 0 and k != head:
+            msegs[-1] = msegs[-1] + segs[k]; mends[-1] = ends[k]; mneed[-1] = needed[k]
+        else:
+            msegs.append(segs[k]); mends.append(ends[k]); mneed.append(needed[k])
+    return msegs, mends
 
 
 def emit(h, w, f, tables, stores, qmaps, outdir, title, arch="wse3-sim-1.4", matvec_dims=None, dtype="f32", stencil_dims=None, transpose_b=None, tiles=None):
@@ -48,6 +90,7 @@ def emit(h, w, f, tables, stores, qmaps, outdir, title, arch="wse3-sim-1.4", mat
             else:
                 cur.append(row)
         segs.append(cur); ends.append(None)
+        segs, ends = merge_trivial(segs, ends)
         fns = []
         loop_seg = next((si for si, seg in enumerate(segs) if any(r[0] == 20 for r in seg)), None)
         for si, seg in enumerate(segs):
@@ -61,7 +104,17 @@ def emit(h, w, f, tables, stores, qmaps, outdir, title, arch="wse3-sim-1.4", mat
                 elif op == 23: body.append(f"halo_ew({a1}, {a2}, {a3});")
                 elif op == 24: body.append(f"halo_ns({a1}, {a2}, {a3}, {a4}, {a5});")
                 elif op == 25: body.append(f"stencil9({a1}, {a2}, {a3}, {a4}, {a5}, {a6});")
-                elif op == 26: body.append(f"tile_dispatch({a1}, {a2}, {a3}, {a4}, {a5}, {a6}, {a7});")
+                elif op == 46:                                                   # blocking send of a 2-D view (emit_interp.SEND_BUF_WORDS)
+                    nf, fs = (a7 // 65536, a7 % 65536) if a7 else (1, 0)
+                    vname = f"view_{nf}x{a3}x{a4}_s{fs}_{a5}" if nf > 1 else f"view_{a3}x{a4}_s{a5}"
+                    if not SKIP_COMM: body.append(f"{MOV}(@set_dsd_length(fout{a1}, {a3 * a4 * nf}), @increment_dsd_offset({vname}, {a2}, f32));")
+                elif op == 26 and SKIP_COMPUTE: pass
+                elif op in (5, 6, 38, 39, 41, 42, 43, 44, 45, 28, 29) and SKIP_COMM: pass
+                elif op == 26:
+                    if DIRECT_TILE_CALLS and tiles is not None:
+                        K_ = tiles[a1]; n_ = len(K_.args())
+                        body.append(f"tile_{K_.name}({', '.join(str(x) for x in (a2, a3, a4, a5, a6, a7)[:n_])});")
+                    else: body.append(f"tile_dispatch({a1}, {a2}, {a3}, {a4}, {a5}, {a6}, {a7});")
                 elif op == 40: body.append(f"{emit_interp.STMT_KERNELS[a1].name}({a2}, {a3}, {a4}, {a5}, {a6});")
                 elif op == 20: pass                                              # marker: this segment is the loop head
                 elif op == 21: body.append(f"iter += 1; if (iter < {a1}) {{ seg_next = {loop_seg}; wait_mask = posted; if ((done_m & wait_mask) == wait_mask) {{ @activate(step_id); }} return; }}")
@@ -93,6 +146,8 @@ def emit(h, w, f, tables, stores, qmaps, outdir, title, arch="wse3-sim-1.4", mat
                     body.append(f"{ADDOP}(mem({a2}, {a3}), mem({a2}, {a3}), @set_dsd_length(fin{a1}, {a3}));")
                 elif op == 44:                                                   # blocking out stream = in stream + Y
                     body.append(f"{ADDOP}(@set_dsd_length(fout{a2}, {a4}), @set_dsd_length(fin{a1}, {a4}), mem({a3}, {a4}));")
+                elif op == 45:                                                   # blocking send after the last receive (SYNC_TAIL_SEND)
+                    body.append(f"{MOV}(@set_dsd_length(fout{a1}, {a3}), mem({a2}, {a3}));")
                 elif op == 41:                                                   # blocking receive (SYNC_RECV): no microthread, no task
                     body.append(f"{MOV}(mem({a2}, {a3}), @set_dsd_length(fin{a1}, {a3}));")
                 elif op == 42:

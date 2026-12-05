@@ -6,6 +6,14 @@ __pycache__/
 experiments/*/hw/
 experiments/*/sim/
 experiments/*/failed_ss16/
+# packages of batches queued for the server are shipped (experiments/SERVER_QUEUE.md)
+!experiments/batch8/hw/
+!experiments/batch9/hw/
+!experiments/batch10/hw/
+!experiments/batch15/hw/
+!experiments/batch16/hw/
+!experiments/batch18/hw/
+!experiments/batch19/hw/
 compiler/out_*/
 compiler/hw/
 pe_bench/**/out/

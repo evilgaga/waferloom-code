@@ -30,6 +30,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple, Optional, Union
 import itertools, math, re
+import numpy as np
 
 O_DSD, RATE, O_SCALAR, O_LOOP = 13.6, 1.141, 26.3, 8.0
 O_TERM = 4.0            # per extra arithmetic term of a scalar statement (a 9-term stencil update is one statement); to be calibrated
@@ -44,7 +45,11 @@ KERNEL_FORM = "vector"   # "auto" once O_TERM / O_SCALAR are calibrated (experim
 # statements keep v2_outer, a math.sqrt_f32 costs O_SQRT, a kernel call costs O_CALL (prologue DSD set-up + dispatch).
 # "lean": the previous formula, kept so the model values computed before 2026-12-02 stay reproducible.
 TILE_COST = "measured"
-O_DSD_1D, RATE_1D = 34.3, 0.498          # pe_model.FIT["v1_rowfmacs"]
+O_DSD_1D, RATE_1D = 34.3, 0.506          # pe_model.FIT["v1_rowfmacs"] 34.3 + len/0.498; RATE refit 2026-12-03 (fit_unified.py)
+# 2-D (mem4d) statements under "measured" (2026-12-03, experiments/fit_outer.py on the ten batch8/batch9 CS-3 points):
+# the v2_outer bench fit (13.6 + len*len2/1.141) under-priced the outer-product tiles by 21-39%; refit 77.1 + n/1.371
+# halves the rms log error of the dense points (0.257 -> 0.128) and restores the measured b=8 over b=4 order.
+O_DSD_2D, RATE_2D = 124.0, 3.96        # fit_unified.py, 30 points (one model for every kernel, 2026-12-03); fit_outer.py alone gave 77.1 / 1.371
 O_SQRT = 41.9                            # fit_tile.py, tile1 (fitted together with the 840-cycle single-PE constant)
 O_CALL = 0.0                             # per kernel call.  tile1 alone gives 840, but end to end (fit_tile.py --dense, nine
                                          # CS-3 points) 0 fits best and 300 is worse: the 840 is the single-PE package's own
@@ -132,6 +137,10 @@ class Kernel:
         The generated function takes the queue index for a stream argument instead of a store offset."""
         self.name = name; self.arrays = arrays; self.dims = dict(dims); self.body: List[Node] = []; self._stack: List[Loop] = []
         self.streams = dict(streams or {})
+        self.tmp: Dict[str, Tuple[int, ...]] = {}      # scratch arrays (not arguments): tile-level scratch memory
+    def scratch(self, arr, shape):
+        """a scratch array of the kernel: lives in SCRATCH_ARRAY, not passed by the caller"""
+        self.tmp[arr] = tuple(shape); return self.A(arr)
     # building
     def A(self, arr):
         k = self
@@ -289,10 +298,16 @@ def vectorise(K: Kernel) -> Tuple[List[Node], Dict]:
                 I = L.body[0]; ist = [x for x in I.body if isinstance(x, Assign)]
                 lens_const = all(c.is_const() or all(u in _DIMS for u in c.c) for c in (L.hi - L.lo, I.hi - I.lo))
                 if ist and len(ist) == len(I.body) and _interchange_legal(L, I) and lens_const \
-                        and all(_vectorisable(x, I.var, inner_loops + [I]) and _vectorisable(x, L.var, inner_loops + [I]) and _no_stream(x) for x in ist):
+                        and all(_vectorisable(x, I.var, inner_loops + [I]) and _vectorisable(x, L.var, inner_loops + [I]) and _no_stream(x) and _bcast_ok(x, I, L) for x in ist):
                     keep = _choose_2d(ist, I, L)                  # the DSR budget decides which statements stay 2-D
                     for x in ist:
                         b, srcs, scal, c = _shape(x, I.var)
+                        bc = _bcast_scalars(x, I, L)
+                        if bc and keep[id(x)]:                    # outer product: the scalar moving with L is a broadcast vector
+                            srcs = list(srcs) + bc; scal = [s_ for s_ in scal if s_ not in bc]
+                            report["outer"] = report.get("outer", 0) + 1
+                        elif bc:                                  # demoted: the 1-D row form cannot take a broadcast either
+                            keep[id(x)] = True; srcs = list(srcs) + bc; scal = [s_ for s_ in scal if s_ not in bc]
                         if keep[id(x)]:
                             if _splittable(x, I):              # dst = a op b -> dst = a; dst = dst op b (two mem4d slots)
                                 out.append(VecStmt("fmovs", x.target, [srcs[0]], [], I.var, I.hi - I.lo, None, I.lo, L.var, L.hi - L.lo, L.lo))
@@ -449,7 +464,7 @@ def _interchange_legal(outer: Loop, inner: Loop) -> bool:
 
 def _scalar_csl(e: Expr, v: str) -> str:
     if isinstance(e, Const): return repr(float(e.v))
-    if isinstance(e, Acc): return f"store[{e.arr}_off + {_flat(e)}]"
+    if isinstance(e, Acc): return f"{_mem(e.arr)}[{e.arr}_off + {_flat(e)}]"
     if isinstance(e, Call) and e.fn == "acc": return "acc"
     if isinstance(e, Call): return f"math.sqrt_f32({_scalar_csl(e.a, v)})"
     if e.op in ("min", "max"): return f"f{e.op}s({_scalar_csl(e.a, v)}, {_scalar_csl(e.b, v)})"     # scalar helpers (localgen emits them)
@@ -492,6 +507,51 @@ TILE_DSR_BUDGET = 14
 # form the hardware backend charges four DSRs per descriptor.
 FLAT_2D = True
 SPLIT3 = True              # dst = a op b -> dst = a; dst = dst op b (two mem4d slots instead of three)
+# GEMM-family tile form (2026-12-02).  "row": one 1-D @fmacs per (row, k), the form whose per-instruction overhead the
+# tile1 packages measured (v1_rowfmacs, 34.3 + n/0.498 each, m*k instructions).  "outer": per k one 2-D @fmuls of the
+# column of A broadcast along c and the row of B broadcast along r (zero-stride mem4d) into a tile-level scratch, then one
+# flat @fadds/@fsubs into C (v2_outer, 2 x (13.6 + m*n/1.141), 2*k instructions).  The scratch is the file-scope array
+# SCRATCH_ARRAY, declared once per PE program through the Decls of the kernels (localgen.Decls).  DSR use of the @fmuls:
+# one flat mem1d + two mem4d (OUTER_DSR), the count of the official 25-point stencil (two mem4d + one fabric DSD).
+GEMM_FORM = __import__("os").environ.get("WL_GEMM_FORM", "outer")     # A/B packages: WL_GEMM_FORM=row
+SCRATCH_ARRAY = "tile_tmp"
+OUTER_DSR = 1 + 2 * DSR_MEM4D
+_SCRATCH: set = set()
+
+
+def _mem(arr: str) -> str:
+    """the CSL array an IR array lives in: the PE store, or the tile scratch for a kernel's scratch arrays"""
+    return SCRATCH_ARRAY if arr in _SCRATCH else "store"
+
+
+def _m4expr(mem: str, s2: int, s1: int) -> str:
+    """tensor_access of a mem4d base; a zero stride (broadcast) drops its term"""
+    terms = ([f"r * {s2}"] if s2 else []) + ([f"c * {s1}"] if s1 else [])
+    return f"{mem}[{' + '.join(terms) or '0'}]"
+
+
+def _sfx(arr: str) -> str: return "" if _mem(arr) == "store" else "_" + _mem(arr)
+
+
+def _bcast_scalars(x: "Assign", I: "Loop", L: "Loop"):
+    """the scalar operands of x vectorised along I that move with the outer variable L: in a 2-D (I, L) operation they
+    are vectors broadcast along I (an outer-product operand)"""
+    b, srcs, scal, c = _shape(x, I.var)
+    return [s_ for s_ in scal if isinstance(s_, Acc) and _depends(s_, L.var)]
+
+
+def _bcast_ok(x: "Assign", I: "Loop", L: "Loop") -> bool:
+    """a 2-D statement may carry broadcast operands only as @fmuls(dst, vec, bcast): @fmacs has no third DSD source"""
+    bc = _bcast_scalars(x, I, L)
+    if not bc: return True
+    b, srcs, scal, c = _shape(x, I.var)
+    return b == "fmuls" and len(srcs) == 1 and len(scal) == 1 and len(bc) == 1
+
+
+def _register_scratch(d, words: int):
+    old = d.items.get(SCRATCH_ARRAY)
+    n = int(re.search(r"\[(\d+)\]", old).group(1)) if old else 0
+    d.items[SCRATCH_ARRAY] = f"var {SCRATCH_ARRAY} = @zeros([{max(n, words)}]f32);"
 
 
 def _operand_keys(x: "Assign", I: "Loop"):
@@ -516,6 +576,8 @@ def _choose_2d(ist, I: "Loop", L: "Loop"):
     function-level DSD variables: 4 per mem4d slot and base, 1 per mem1d slot and base of the demoted statements."""
     keep = {id(x): True for x in ist}
     if not TILE_DSR_BUDGET: return keep
+    outer = [x for x in ist if _bcast_scalars(x, I, L)]
+    if outer and len(outer) == len(ist): return keep             # one flat dst + two broadcast mem4d: OUTER_DSR <= budget
     def need():
         kept = [x for x in ist if keep[id(x)]]; dem = [x for x in ist if not keep[id(x)]]
         n = 0
@@ -558,7 +620,10 @@ _DSD_EXPR = re.compile(r"@(?:get_dsd|increment_dsd_offset|set_dsd_length)\(")
 def emit(K: Kernel, strides: Dict[str, Tuple[int, ...]], d, dims: Dict[str, int] = None) -> Tuple[str, Dict]:
     """CSL function  fn tile_<name>(<arr>_off: i16, ...) void  with DSD declarations added to `d` (localgen.Decls).
     strides: element strides per array index (row-major b x b tile: (b, 1))."""
-    global _STRIDES, _DIMS, _FORM_OVERRIDE; _STRIDES = strides
+    global _STRIDES, _DIMS, _FORM_OVERRIDE, _SCRATCH; _STRIDES = dict(strides)
+    _STRIDES.update({t: ((sh[1], 1) if len(sh) == 2 else (1,)) for t, sh in getattr(K, "tmp", {}).items()})
+    _SCRATCH = set(getattr(K, "tmp", {}))
+    if _SCRATCH: _register_scratch(d, max(int(np.prod(sh)) for sh in K.tmp.values()))
     dims = dict(K.dims, **(dims or {})); _DIMS = dims
     form = choose_form(K, dims); _FORM_OVERRIDE = form
     try: body, report = vectorise(K)
@@ -597,7 +662,7 @@ def _emit_one(K: Kernel, body, report, d, dims, name: str) -> Tuple[str, Dict]:
                 lines.append(f"{ind(depth)}while ({n.var} < {n.hi.csl()}) : ({n.var} += 1) {{")
                 emit_nodes(n.body, depth + 1); lines.append(f"{ind(depth)}}} }}")
             elif isinstance(n, Assign):
-                lines.append(f"{ind(depth)}store[{n.target.arr}_off + {_flat(n.target)}] = {_scalar_csl(n.expr, '')};")
+                lines.append(f"{ind(depth)}{_mem(n.target.arr)}[{n.target.arr}_off + {_flat(n.target)}] = {_scalar_csl(n.expr, '')};")
             else:
                 emit_vec(n, depth)
     def vec_length(vs: VecStmt) -> Aff:
@@ -616,16 +681,16 @@ def _emit_one(K: Kernel, body, report, d, dims, name: str) -> Tuple[str, Dict]:
             stride2 = int(sum(i.coeff(vs.v2) * s for i, s in zip(a.idx, _STRIDES[a.arr])))
             base2 = " + ".join(f"({((i.without(v) + vs.lo.scale(i.coeff(v))).without(vs.v2) + vs.lo2.scale(i.coeff(vs.v2))).scale(s).csl()})" for i, s in zip(a.idx, _STRIDES[a.arr]))
             n2 = int(vec_length2(vs).k); n1 = int(vec_length(vs).k)
-            return f"@increment_dsd_offset({d.mem4d(f'dsd2_{n2}x{n1}_s{stride2}_{stride}', n2, n1, f'store[r * {stride2} + c * {stride}]')}, {a.arr}_off + {base2}, f32)"
+            return f"@increment_dsd_offset({d.mem4d(f'dsd2_{n2}x{n1}_s{stride2}_{stride}{_sfx(a.arr)}', n2, n1, _m4expr(_mem(a.arr), stride2, stride))}, {a.arr}_off + {base2}, f32)"
         base = " + ".join(f"({(i.without(v) + vs.lo.scale(i.coeff(v))).scale(s).csl()})" for i, s in zip(a.idx, _STRIDES[a.arr]))
         length = vec_length(vs)
         if fixed is not None:
-            return f"@increment_dsd_offset({d.vec(fixed, stride)}, {a.arr}_off + {base}, f32)"
+            return f"@increment_dsd_offset({d.vec(fixed, stride, _mem(a.arr))}, {a.arr}_off + {base}, f32)"
         if length.is_const():
-            return f"@increment_dsd_offset({d.vec(int(length.k), stride)}, {a.arr}_off + {base}, f32)"
+            return f"@increment_dsd_offset({d.vec(int(length.k), stride, _mem(a.arr))}, {a.arr}_off + {base}, f32)"
         # runtime length: a maximal declared DSD cut down with @set_dsd_length
         maxlen = _maxlen(length, dims)
-        return f"@set_dsd_length(@increment_dsd_offset({d.vec(maxlen, stride)}, {a.arr}_off + {base}, f32), @as(u16, {length.csl()}))"
+        return f"@set_dsd_length(@increment_dsd_offset({d.vec(maxlen, stride, _mem(a.arr))}, {a.arr}_off + {base}, f32), @as(u16, {length.csl()}))"
     def vec_stmt(vs: VecStmt, fixed: int = None) -> str:
         """one builtin call.  Every DSD operand is first materialised in its own local `var` (the form of the
         hand-written kernels that run on CS-3); deriving two operands inline from the same file-scope DSD inside
@@ -668,6 +733,7 @@ def _emit_one(K: Kernel, body, report, d, dims, name: str) -> Tuple[str, Dict]:
     for a in streams:        # the queue of a stream argument is a runtime value: select its fabric DSD once
         head.append(f"    var fs_{a} = fin2;")
         head.append(f"    switch ({a}_q) {{ " + " ".join(f"{q} => {{ fs_{a} = fin{q}; }}," for q in range(3, 8)) + " else => {} }")
+    head = [f"    const {t}_off: i16 = 0;" for t in getattr(K, "tmp", {})] + head
     text = f"fn tile_{name}({args}) void {{\n" + "\n".join(head + lines) + "\n}"
     return text, report
 
@@ -694,14 +760,22 @@ def _emit_hoisted(K: Kernel, body, report, d, dims, name: str = None) -> Tuple[s
         st2 = int(sum(i.coeff(vs.v2) * s for i, s in zip(a.idx, _STRIDES[a.arr])))
         cols = int(vec_length(vs).k) if vec_length(vs).is_const() else -1
         return st == 1 and cols > 0 and st2 >= cols and (st2 == cols or getattr(K, "flat_halo", False))
+    def _zero_stride(a: Acc, vs: VecStmt) -> bool:
+        if a.arr in streams: return False
+        st = int(sum(i.coeff(vs.v) * s_ for i, s_ in zip(a.idx, _STRIDES[a.arr])))
+        st2 = int(sum(i.coeff(vs.v2) * s_ for i, s_ in zip(a.idx, _STRIDES[a.arr])))
+        return st == 0 or st2 == 0
     top: List[str] = []                                   # level-0 declarations
+    tail: List[str] = []                                  # restores of in-place file-scope bases, at the function's end
+    inplace_bases: set = set()
+    inplace_ok = getattr(d, "kw", "var") == "var"         # a const file-scope DSD (simulator style) cannot be advanced
     pool: Dict[str, str] = {}                             # pooled transient DSD slots (declared once, reassigned per statement)
     slot_holds: Dict[str, Tuple[str, int]] = {}            # slot -> (expression it holds, loop depth it was set at)
     families: Dict[Tuple, "Operand"] = {}                 # loop-dependent DSD families shared across statements
     class Operand:
-        def __init__(self, a: Acc, vs: VecStmt, loops: List[Loop], flat_form: bool = False):
+        def __init__(self, a: Acc, vs: VecStmt, loops: List[Loop], flat_form: bool = False, inplace: bool = False):
             v = vs.v
-            self.a = a; self.stream = a.arr in streams
+            self.a = a; self.stream = a.arr in streams; self.inplace = False
             if self.stream: return
             self.stride = int(sum(i.coeff(v) * s for i, s in zip(a.idx, _STRIDES[a.arr])))
             self.two_d = vs.v2 is not None
@@ -725,11 +799,12 @@ def _emit_hoisted(K: Kernel, body, report, d, dims, name: str = None) -> Tuple[s
             self.names: Dict[str, str] = {}                 # loop var -> dsd var name live inside that loop
             name = f"d{self.id}"
             self.flat = self.two_d and flat_form                # (the local `flat` above is the folded offset, not the switch)
+            mem = _mem(a.arr)
             if self.flat:                                      # one mem1d vector over the whole rectangle (FLAT_2D)
-                base = d.vec((self.len2 - 1) * self.stride2 + self.maxlen, 1)
+                base = d.vec((self.len2 - 1) * self.stride2 + self.maxlen, 1, mem)
             elif self.two_d:
-                base = d.mem4d(f"dsd2_{self.len2}x{self.maxlen}_s{self.stride2}_{self.stride}", self.len2, self.maxlen, f"store[r * {self.stride2} + c * {self.stride}]")
-            else: base = d.vec(self.maxlen, self.stride)
+                base = d.mem4d(f"dsd2_{self.len2}x{self.maxlen}_s{self.stride2}_{self.stride}{_sfx(a.arr)}", self.len2, self.maxlen, _m4expr(mem, self.stride2, self.stride))
+            else: base = d.vec(self.maxlen, self.stride, mem)
             self.base = base; self.expr = f"@increment_dsd_offset({base}, {a.arr}_off + ({self.C0.csl()}), f32)"
             # batch-2b bug #8 (DSR file of 16): an operand with no loop dependence used to get a function-level DSD of
             # its own, so a 9-point stencil update held 18 live DSDs.  Such operands are TRANSIENT: they borrow one of
@@ -746,6 +821,18 @@ def _emit_hoisted(K: Kernel, body, report, d, dims, name: str = None) -> Tuple[s
                 fam = families[key]; d_ = self.C0 + fam.C0.scale(-1)
                 self.names = fam.names; self.top = fam.top; self.loops = loops
                 self.delta = None if (d_.is_const() and d_.k == 0) else d_
+                return
+            # in-place broadcast operand (2026-12-02): the file-scope mem4d base itself is advanced and restored, so the
+            # function holds ONE mem4d object for it instead of the base plus a derived local (csl_lint L9 counts both)
+            moving = [L for L in loops if self.c[L.var] != 0]
+            trips_const = all((L.hi - L.lo).is_const() or all(u in dims for u in (L.hi - L.lo).c) for L in moving)
+            if inplace and self.two_d and not self.flat and not self.transient and len(moving) == 1 and trips_const \
+                    and base not in inplace_bases:
+                inplace_bases.add(base); self.inplace = True; families[key] = self
+                Lm = moving[0]; tr = Lm.hi - Lm.lo; trip = int(tr.k + sum(x * dims[u] for u, x in tr.c.items()))
+                top.append(f"    {base} = @increment_dsd_offset({base}, {a.arr}_off + ({self.C0.csl()}), f32);")
+                tail.append(f"    {base} = @increment_dsd_offset({base}, -({a.arr}_off + ({self.C0.csl()}) + {self.c[Lm.var] * trip}), f32);")
+                self.names = {L.var: base for L in loops}; self.top = base; self.loops = loops
                 return
             if not self.transient: families[key] = self; top.append(f"    var {name} = {self.expr};")
             prev = name
@@ -765,9 +852,13 @@ def _emit_hoisted(K: Kernel, body, report, d, dims, name: str = None) -> Tuple[s
                 seen: Dict[Tuple, Operand] = {}
                 lst = []
                 flat = FLAT_2D and n.v2 is not None and all(a.arr in streams or _flat_ok(a, n) for a in [n.dst] + list(n.srcs))
+                outer = n.v2 is not None and any(_zero_stride(a, n) for a in n.srcs)
                 for a in [n.dst] + list(n.srcs):
                     key = (a.arr, tuple(str(i) for i in a.idx))
-                    if key not in seen: seen[key] = Operand(a, n, loops, flat)
+                    # outer-product statement: each operand on its own -- the contiguous ones flat (mem1d), the broadcast
+                    # ones mem4d -- so the @fmuls holds two mem4d and not three
+                    f_ = (FLAT_2D and (a.arr in streams or _flat_ok(a, n))) if outer else flat
+                    if key not in seen: seen[key] = Operand(a, n, loops, f_, inplace=outer and inplace_ok and not f_ and _zero_stride(a, n))
                     lst.append((a, seen[key]))
                 ops[id(n)] = lst
     prepass(body, [])
@@ -789,31 +880,47 @@ def _emit_hoisted(K: Kernel, body, report, d, dims, name: str = None) -> Tuple[s
                     nm = o.names[n.var]
                     if c == 0 or nm in seen_names: continue
                     seen_names.add(nm)
+                    if o.inplace: continue                                # advanced in place: no per-loop copy
                     prev = o.names[loops[-1].var] if loops else o.top
                     lo = Aff({u: x for u, x in n.lo.c.items() if u not in dims}).scale(c)        # outer-variable part only
                     decl.append(f"{ind(depth)}var {nm} = {prev};" if (lo.is_const() and lo.k == 0) else f"{ind(depth)}var {nm} = @increment_dsd_offset({prev}, {lo.csl()}, f32);")
                 lines.extend(decl)
                 lines.append(f"{ind(depth)}while ({n.var} < {n.hi.csl()}) : ({n.var} += 1) {{")
                 emit_nodes(n.body, inner, depth + 1)
-                for nm in seen_names:
+                for nm in sorted(seen_names):              # sorted: reproducible text (the set order follows the string hash seed)
                     o = next(o for o in operands_under(n.body) if o.names[n.var] == nm)
                     lines.append(f"{ind(depth + 1)}{nm} = @increment_dsd_offset({nm}, {o.c[n.var]}, f32);")
                 lines.append(f"{ind(depth)}}} }}")
             elif isinstance(n, Assign):
-                lines.append(f"{ind(depth)}store[{n.target.arr}_off + {_flat(n.target)}] = {_scalar_csl(n.expr, '')};")
+                lines.append(f"{ind(depth)}{_mem(n.target.arr)}[{n.target.arr}_off + {_flat(n.target)}] = {_scalar_csl(n.expr, '')};")
             elif isinstance(n, AccChain):              # scalar form: a chain of updates of one element kept in a register
                 lines.append(f"{ind(depth)}{{ var acc: f32 = {_scalar_csl(n.first, '')};")
                 for e in n.rest: lines.append(f"{ind(depth)}acc = {_scalar_csl(_subst_target(e, n.target), '')};")
-                lines.append(f"{ind(depth)}store[{n.target.arr}_off + {_flat(n.target)}] = acc; }}")
+                lines.append(f"{ind(depth)}{_mem(n.target.arr)}[{n.target.arr}_off + {_flat(n.target)}] = acc; }}")
             else:
                 vs = n; length = vec_length(vs); lengthened = set()
                 slot_of: Dict[int, str] = {}
                 # distinct transient operands of the statement, each one slot (dst == src is ONE operand; until 2026-12-01
                 # the duplicate took a second slot, so a @fmacs held three mem4d slots instead of two)
                 distinct_ = list({id(x[1]): x[1] for x in ops[id(vs)] if not x[1].stream and x[1].transient}.values())
-                for k_, o_ in enumerate(distinct_):
-                    nm_ = f"t{o_.kind}{k_}"; slot_of[id(o_)] = nm_
-                    if nm_ not in pool: pool[nm_] = f"    var {nm_} = {o_.expr};"; top.append(pool[nm_]); slot_holds[nm_] = (o_.expr, depth)
+                # slot choice (2026-12-02): an operand keeps the slot that already holds it, so a loop body that alternates
+                # two statements over the same transient (the outer-product T) does not rebuild it in a different slot
+                used_ = set()
+                for o_ in distinct_:
+                    pref = next((nm for nm, (ex_, _) in slot_holds.items() if nm.startswith(f"t{o_.kind}") and ex_ == o_.expr and nm not in used_), None)
+                    if pref: slot_of[id(o_)] = pref; used_.add(pref)
+                for o_ in distinct_:
+                    if id(o_) in slot_of: continue
+                    k_ = 0
+                    while f"t{o_.kind}{k_}" in used_: k_ += 1
+                    slot_of[id(o_)] = f"t{o_.kind}{k_}"; used_.add(slot_of[id(o_)])
+                for o_ in distinct_:
+                    nm_ = slot_of[id(o_)]
+                    # a slot first declared inside a loop is rebuilt at its use: the declaration's value does not survive
+                    # the next iteration once a later statement of the body reassigns the slot (2026-12-02)
+                    if nm_ not in pool:
+                        pool[nm_] = f"    var {nm_} = {o_.expr};"; top.append(pool[nm_])
+                        if depth == 0: slot_holds[nm_] = (o_.expr, depth)
                     # a slot already holding this expression (same statement-level, nothing between) is not rebuilt:
                     # the accumulator of a 9-term stencil chain is built once instead of nine times (2026-12-01)
                     if slot_holds.get(nm_) != (o_.expr, depth):
@@ -840,12 +947,14 @@ def _emit_hoisted(K: Kernel, body, report, d, dims, name: str = None) -> Tuple[s
                 else: raise ValueError(vs.builtin)
                 lines.append(f"{ind(depth)}{call}")
     emit_nodes(body, [], 0)
+    lines.extend(tail)
     args = ", ".join(f"{a}_q: i16" if a in streams else f"{a}_off: i16" for a in K.args())
     head = []
     for a in streams:
         head.append(f"    var fs_{a} = fin2;")
         head.append(f"    switch ({a}_q) {{ " + " ".join(f"{q} => {{ fs_{a} = fin{q}; }}," for q in range(3, 8)) + " else => {} }")
     report["dsd_builds"] = len(top)
+    head = [f"    const {t}_off: i16 = 0;" for t in getattr(K, "tmp", {})] + head
     text = f"fn tile_{name or K.name}({args}) void {{\n" + "\n".join(head + top + lines) + "\n}"
     return text, report
 
@@ -864,6 +973,8 @@ def interpret(K: Kernel, arrays: Dict[str, "np.ndarray"], dims: Dict[str, int] =
     """execute the scalar IR in place on numpy arrays (the reference semantics of every kernel)"""
     import numpy as np
     env = dict(K.dims, **(dims or {}))
+    if getattr(K, "tmp", None):
+        arrays = dict(arrays); arrays.update({t: np.zeros(sh, np.float32) for t, sh in K.tmp.items() if t not in arrays})
     def ev(e, env):
         if isinstance(e, Const): return np.float32(e.v)
         if isinstance(e, Acc): return arrays[e.arr][tuple(int(round(i.subst(env))) for i in e.idx)]
@@ -910,7 +1021,13 @@ def cost(K: Kernel, dims: Dict[str, int] = None) -> Dict:
     (TILE_COST == "measured": 1-D vector statements O_DSD_1D + len/RATE_1D, + O_SQRT per sqrt, + O_CALL per call)"""
     env0 = dict(K.dims, **(dims or {}))
     global _STRIDES, _DIMS
-    if any(a not in _STRIDES for a in K.arrays): _STRIDES = dict(_STRIDES, **{a: (env0.get("b", 1), 1) for a in K.arrays})
+    global _SCRATCH
+    # the kernel's own row-major strides when its shapes are known (2026-12-02: the stale strides of the last emit() or
+    # the b-guess priced a GEMM tile without "b" in its dims with strides (1, 1), which only the 2-D forms notice)
+    if getattr(K, "shapes", None): _STRIDES = dict(_STRIDES, **strides_of(K))
+    elif any(a not in _STRIDES for a in K.arrays): _STRIDES = dict(_STRIDES, **{a: (env0.get("b", 1), 1) for a in K.arrays})
+    _STRIDES = dict(_STRIDES, **{t: ((sh[1], 1) if len(sh) == 2 else (1,)) for t, sh in getattr(K, "tmp", {}).items()})
+    _SCRATCH = set(getattr(K, "tmp", {}))
     _DIMS = env0
     body, report = vectorise(K)
     total = 0.0
@@ -926,6 +1043,7 @@ def cost(K: Kernel, dims: Dict[str, int] = None) -> Dict:
                 if measured: total += O_SQRT * _nsqrt(n.expr)
             elif isinstance(n, AccChain): total += O_SCALAR + O_TERM * (_nterms(n.first) + sum(_nterms(e) for e in n.rest))
             elif measured and not n.v2: total += O_DSD_1D + max(0.0, n.length.subst(env)) / RATE_1D
+            elif measured: total += O_DSD_2D + max(0.0, n.length.subst(env)) * max(0.0, n.length2.subst(env)) / RATE_2D
             else: total += O_DSD + max(0.0, n.length.subst(env)) * (max(0.0, n.length2.subst(env)) if n.v2 else 1.0) / RATE
     measured = TILE_COST == "measured"
     run(body, env0)
@@ -1006,11 +1124,26 @@ def k_gemm(shapes, sign: int = 1) -> Kernel:
     """C (+|-)= A B.  shapes: [C (m,n), A (m,k), B (k,n)] -- any rectangle"""
     (m, n), (_, k), _ = shapes; base = "gemm_add" if sign > 0 else "gemm_sub"
     K = Kernel(_nm(base, {"m": m, "k": k, "n": n}), {"C": 2, "A": 2, "B": 2}, {"m": m, "k": k, "n": n}); C, A, B = K.A("C"), K.A("A"), K.A("B")
+    if GEMM_FORM == "outer":
+        _outer_update(K, C, lambda: A("i", "kk"), lambda: B("kk", "j"), sign, m, n)
+        return K
     with K.loop("i", 0, "m"):
         with K.loop("kk", 0, "k"):
             with K.loop("j", 0, "n"):
                 K.assign(C("i", "j"), C("i", "j") + A("i", "kk") * B("kk", "j") if sign > 0 else C("i", "j") - A("i", "kk") * B("kk", "j"))
     return K
+
+
+def _outer_update(K: "Kernel", C, a_col, b_row, sign: int, m, n):
+    """C (+|-)= sum_kk a_col(i, kk) b_row(kk, j) as k rank-1 updates through the scratch T (GEMM_FORM "outer")"""
+    T = K.scratch("T", (m, n))
+    with K.loop("kk", 0, "k"):
+        with K.loop("i", 0, "m"):
+            with K.loop("j", 0, "n"):
+                K.assign(T("i", "j"), a_col() * b_row())
+        with K.loop("i", 0, "m"):
+            with K.loop("j", 0, "n"):
+                K.assign(C("i", "j"), C("i", "j") + T("i", "j") if sign > 0 else C("i", "j") - T("i", "j"))
 
 
 def k_trsm(shapes) -> Kernel:
@@ -1047,6 +1180,9 @@ def k_gemm_nt(shapes, base: str = "gemm_nt") -> Kernel:
     """C -= A B^T.  shapes: [C (m,n), A (m,k), B (n,k)]"""
     (m, n), (_, k), _ = shapes
     K = Kernel(_nm(base, {"m": m, "k": k, "n": n}), {"C": 2, "A": 2, "B": 2}, {"m": m, "k": k, "n": n}); C, A, B = K.A("C"), K.A("A"), K.A("B")
+    if GEMM_FORM == "outer":
+        _outer_update(K, C, lambda: A("i", "kk"), lambda: B("j", "kk"), -1, m, n)
+        return K
     with K.loop("i", 0, "m"):
         with K.loop("kk", 0, "k"):
             with K.loop("j", 0, "n"):
@@ -1147,7 +1283,9 @@ def streamable(name: str, shapes) -> set:
 
 def strides_of(K: Kernel) -> Dict[str, Tuple[int, int]]:
     """row-major element strides of every array of an instantiated kernel"""
-    return {a: ((sh[1], 1) if len(sh) == 2 else (1,)) for a, sh in zip(K.arrays, K.shapes)}
+    out = {a: ((sh[1], 1) if len(sh) == 2 else (1,)) for a, sh in zip(K.arrays, K.shapes)}
+    out.update({t: ((sh[1], 1) if len(sh) == 2 else (1,)) for t, sh in getattr(K, "tmp", {}).items()})
+    return out
 
 
 if __name__ == "__main__":

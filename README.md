@@ -5,7 +5,7 @@ block equations -> block DAG with homes -> identity-closure search (e-graph + ex
 derived communication, routes and colours -> CSL through an unrolled or a role carrier -> generated tile kernels ->
 five-stage verification.
 
-Current results: [RESULTS.md](RESULTS.md).  Experiment ledger (kernels x baselines x status, every batch):
+Current results: [RESULTS.md](RESULTS.md).  Experiments to run on the server: [experiments/SERVER_QUEUE.md](experiments/SERVER_QUEUE.md).  Experiment ledger (kernels x baselines x status, every batch):
 [experiments/README_experiments.md](experiments/README_experiments.md).
 
 ## Start here
@@ -33,7 +33,8 @@ Current results: [RESULTS.md](RESULTS.md).  Experiment ledger (kernels x baselin
 | `reports/` | | result workbooks (2026-11-28) |
 
 ## What is not in this repository
-- Generated packages (`experiments/*/hw`, `experiments/*/sim`, `compiler/out_*`): regenerate with each batch's
+- Generated packages (`experiments/*/hw`, `experiments/*/sim`, `compiler/out_*`), except those of the batches queued
+  in `experiments/SERVER_QUEUE.md`, which are shipped so the server runs them as generated.  Regenerate the others with each batch's
   `regen.py` or the `GEN_CMD` recorded in it.  Regression stages 6-7 (`check_role`, lint) read `experiments/batch2/hw`,
   so regenerate batch2 first (`python experiments/batch2/regen.py`).
 - Baseline source code: third-party repositories, fetched at the commits in `baselines/SOURCES.txt`.  The Cerebras Labs

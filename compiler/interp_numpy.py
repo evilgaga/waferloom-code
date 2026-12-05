@@ -203,7 +203,7 @@ def run(outdir: str, h: int, w: int, f, initial: Dict[str, np.ndarray]):
                 elif op == 21:
                     iters[pe] += 1
                     if iters[pe] < a1: pc[pe] = loop_pc[pe]
-                elif op == 5:
+                elif op in (5, 45):                               # 45: blocking send (its data leaves before the next instruction)
                     cid = oq[a1]; payload = s[a2:a2 + a3].copy()
                     rx, tx = tbl[(pe, cid)]
                     for d in tx:
@@ -214,7 +214,7 @@ def run(outdir: str, h: int, w: int, f, initial: Dict[str, np.ndarray]):
                                 for p in pl: fifo.setdefault((dest, cid), []).append(p)
                 elif op == 6:
                     pending[pe].append((a1, iq[a1], a2, a3, None))
-                elif op == 38:                                    # send a 2-D view: rows a3 x cols a4, row stride a5, at a2 (a7: nf frames, frame stride)
+                elif op in (38, 46):                              # send a 2-D view (46: blocking): rows a3 x cols a4, row stride a5, at a2 (a7: nf frames, frame stride)
                     nf, fs = (a7 // 65536, a7 % 65536) if a7 else (1, 0)
                     cid = oq[a1]; payload = np.concatenate([s[a2 + f * fs + r * a5:a2 + f * fs + r * a5 + a4] for f in range(nf) for r in range(a3)]).astype(np.float32)
                     rx, tx = tbl[(pe, cid)]

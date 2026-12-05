@@ -1,0 +1,5 @@
+spmm_d05_N8_f16_design_xp1
+spmm_d05_N8_f16_design_xp4
+spmm_d05_N8_f16_plain_chain_xp1
+spmm_d05_N8_f32_design_xp4
+spmv_d05_N1_f16_design_xp4

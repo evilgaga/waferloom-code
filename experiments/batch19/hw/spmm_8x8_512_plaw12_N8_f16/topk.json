@@ -1,0 +1,33 @@
+{
+ "rank_by": "cost_dag.predict (one model)",
+ "candidates": [
+  {
+   "rank": 1,
+   "package": "top1",
+   "reorder": "nnzsnake",
+   "source": "spmv_search",
+   "calib2": 8692
+  },
+  {
+   "rank": 2,
+   "package": "top2",
+   "reorder": "nnzsnake",
+   "source": "spmv_extract",
+   "calib2": 8818
+  },
+  {
+   "rank": 3,
+   "package": "top3",
+   "reorder": "nnzsnake",
+   "source": "spmv_extract",
+   "calib2": 9205
+  },
+  {
+   "rank": 4,
+   "package": "top4",
+   "reorder": "nnzsnake",
+   "source": "spmv_extract",
+   "calib2": 9675
+  }
+ ]
+}

@@ -1,0 +1,24 @@
+{
+ "schedule": "jacobi6 column-per-PE 8x8x64, T=10",
+ "colors": 8,
+ "queues": {
+  "max_recv_colors": 4,
+  "max_send_colors": 4
+ },
+ "Z": 64,
+ "T": 10,
+ "classes": 20,
+ "mapping": "column-per-PE",
+ "kernel": "tilegen k_stencil_col, neighbour columns streamed",
+ "tile_cycles": {
+  "stencil_col_64_ses": 1135.682329317269,
+  "stencil_col_64_sesw": 1135.682329317269,
+  "stencil_col_64_ssw": 1135.682329317269,
+  "stencil_col_64_sens": 1135.682329317269,
+  "stencil_col_64_sensw": 1135.682329317269,
+  "stencil_col_64_snsw": 1135.682329317269,
+  "stencil_col_64_sen": 1135.682329317269,
+  "stencil_col_64_senw": 1135.682329317269,
+  "stencil_col_64_snw": 1135.682329317269
+ }
+}

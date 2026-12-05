@@ -1,0 +1,16 @@
+package,repeat,mode,status,cycles_max,cycles_min,wall_seconds,job
+spmm_d05_N8_f16_design_xp1,1,CS-3 hardware,PASS,14967,14438,500.7,wsjob-bfzz2lhhzjaa3qxwyqrmkm
+spmm_d05_N8_f16_design_xp1,2,CS-3 hardware,PASS,14967,14438,560.69,wsjob-sgfqcovvtnowqqacaxuxrg
+spmm_d05_N8_f16_design_xp1,3,CS-3 hardware,PASS,14967,14438,560.83,wsjob-njp7obfxwxgkvfssnzhrzc
+spmm_d05_N8_f16_design_xp4,1,CS-3 hardware,PASS,17315,15092,260.65,wsjob-rrqmqfzhkcvdwawjhd8evx
+spmm_d05_N8_f16_design_xp4,2,CS-3 hardware,PASS,17315,15092,130.62,wsjob-35tkeegxyrqabq2625xdek
+spmm_d05_N8_f16_design_xp4,3,CS-3 hardware,PASS,17315,15092,200.62,wsjob-dzeet6zrwfny6waf26zkmg
+spmm_d05_N8_f16_plain_chain_xp1,1,CS-3 hardware,PASS,16454,15176,510.63,wsjob-7nm5caebvv24efvs7oaard
+spmm_d05_N8_f16_plain_chain_xp1,2,CS-3 hardware,PASS,16454,15176,440.66,wsjob-emvu47geaiftp7r9wjcz89
+spmm_d05_N8_f16_plain_chain_xp1,3,CS-3 hardware,PASS,16454,15176,560.67,wsjob-kuhjxtfwaib5ud5gkzc9xh
+spmv_d05_N1_f16_design_xp4,1,CS-3 hardware,PASS,13227,11480,510.68,wsjob-rg5yvbdmr5sxtqgps5jxe6
+spmv_d05_N1_f16_design_xp4,2,CS-3 hardware,PASS,13227,11480,450.65,wsjob-enygeiwj4rbfxylhcskeay
+spmv_d05_N1_f16_design_xp4,3,CS-3 hardware,PASS,13227,11480,460.67,wsjob-733qhxlsed4ebzcdstk52g
+spmm_d05_N8_f32_design_xp4,1,CS-3 hardware,PASS,21544,18851,320.83,wsjob-djgnagdjef4yl3qxgt4uyc
+spmm_d05_N8_f32_design_xp4,2,CS-3 hardware,PASS,21544,18851,390.79,wsjob-y99tzt7ceqmkdv24jffket
+spmm_d05_N8_f32_design_xp4,3,CS-3 hardware,PASS,21544,18851,260.77,wsjob-9enqqwqun46kuy2cfmvjfq

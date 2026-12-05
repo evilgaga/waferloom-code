@@ -1,0 +1,1 @@
+{"mode": "relay", "requested_mode": "segments", "fallback": "segments lowering infeasible ({'ok': False, 'why': 'out of colors at phase 0 (seg9_1x0_S_L_14_1)', 'colors': 22}); fell back to relay", "colours": null, "colors": 8, "classes": 64, "prog": 162}

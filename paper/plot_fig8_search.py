@@ -2,8 +2,14 @@
 Gap = (extracted - enumerated) / enumerated cycles, negative = extracted faster.
 plaw6 / plaw24: CS-3, batch4b G1 (5,903 vs 6,688; 11,204 vs 11,846), model = calibrated model of that batch.
 west0497 / dwt_512 / gre_512: model only (batch15 designs, cost_dag.predict: 5,387/7,640, 9,347/13,920,
-3,252/5,812, no reordering); CS-3 runs pending (batch15)."""
+3,252/5,812, no reordering); CS-3 runs pending (batch15).
+
+Self-contained: needs only Python 3 with matplotlib and numpy (pip install matplotlib numpy); the data are the
+lists below, so editing a number and re-running is enough.  Run from the directory where the figure should land:
+    python3 plot_fig8_search.py            -> fig8_search.pdf (used by the paper), fig8_search.svg, fig8_search.png
+"""
 import matplotlib
+import numpy as np
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import rcParams

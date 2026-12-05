@@ -1,0 +1,55 @@
+{
+ "nnz": 1721,
+ "nnz_max_tile": 155,
+ "nnz_balance": 0.17,
+ "N": 1,
+ "tree": "chain",
+ "xp": 1,
+ "format": "auto",
+ "format_mix": {
+  "csr": 5,
+  "coo": 24,
+  "ell": 0,
+  "dia": 5
+ },
+ "reorder": "none",
+ "split": "design",
+ "row_bounds": [
+  0,
+  62,
+  124,
+  186,
+  248,
+  310,
+  372,
+  434,
+  497
+ ],
+ "col_bounds": [
+  0,
+  62,
+  124,
+  186,
+  248,
+  310,
+  372,
+  434,
+  497
+ ],
+ "calib2": 7640,
+ "numpy_err": 0.03125,
+ "grid": [
+  8,
+  8
+ ],
+ "n": 497,
+ "features": {
+  "nnz": 1721,
+  "average": 3.4627766599597587,
+  "CV": 1.1381346254422389,
+  "diags_for_90pct": 226,
+  "dia_ratio": 0.9000581057524695,
+  "dia_pad": 199.55084253341082
+ },
+ "design_source": "spmv_search"
+}

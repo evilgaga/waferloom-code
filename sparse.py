@@ -192,7 +192,8 @@ SPMV_ROW = 21.0            # per row (csr/ell): row-pointer reads, accumulator l
 DIA_SETUP = 13.2           # dia: per diagonal, four DSD builds (was 8)
 DIA_VEC = 3.3              # dia spmv: two vector ops per element (fmuls + fadds) (was 2)
 SDDMM_SETUP_PER_NZ = 8.0   # sddmm: per output nonzero, one DSD dot-product setup           -- placeholder, to calibrate
-SDDMM_PER_ELEM = 1.0       # sddmm: per element of the dot (vector fmac rate)
+SDDMM_PER_ELEM = 25.6      # sddmm: per element of the dot.  Fit 2026-12-03 on the two CS-3 SDDMM points (batch11: n=256, K=64, plaw12 166,126 /
+                           # d05 154,609; the generated statement kernel runs the dot as a scalar loop); was 1.0, a 14x underestimate
 SPGEMM_PER_MAC = 8.0       # block spgemm: per (a_rc, b_c.) scalar scatter-accumulate         -- placeholder, to calibrate
 FORMATS = ("csr", "coo", "ell", "dia")
 PLUGIN_FORMATS = {}        # name -> kernelgen.DriverFormat registered by kernelgen.register_format (agent submissions)
@@ -255,6 +256,22 @@ def csr_pack(tile): return pack_tile(tile, "csr")
 def csr_words(tile): return tile_words(tile, "csr")
 
 
+def read_mtx(path):
+    """Matrix Market coordinate file -> dense float32 (no scipy needed): real / integer / pattern, general / symmetric /
+    skew-symmetric; pattern entries get value 1"""
+    with open(path) as f:
+        head = f.readline().lower().split(); field, sym = head[3], head[4]
+        line = f.readline()
+        while line.startswith("%"): line = f.readline()
+        m, n_, nnz = map(int, line.split()); A = np.zeros((m, n_), np.float32)
+        for _ in range(nnz):
+            t = f.readline().split(); i, j = int(t[0]) - 1, int(t[1]) - 1; v = 1.0 if field == "pattern" else float(t[2])
+            A[i, j] = v
+            if i != j and sym == "symmetric": A[j, i] = v
+            elif i != j and sym == "skew-symmetric": A[j, i] = -v
+    return A
+
+
 def sparse_matrix(n, pattern_spec, b_hint=8, seed=0):
     """a test matrix for SpMV/SpMM: random values on a block pattern (band / random) at block granularity b_hint,
     element-wise random (elem:<density>), banded at element level (eband:<half width>), a mix (mix:<density>:<half
@@ -262,8 +279,7 @@ def sparse_matrix(n, pattern_spec, b_hint=8, seed=0):
     of a Matrix Market file (mtx:<file>, needs scipy)"""
     rng = np.random.default_rng(seed)
     if pattern_spec.startswith("mtx:"):
-        import scipy.io, scipy.sparse as sp
-        A = scipy.io.mmread(pattern_spec[4:]); A = sp.csr_matrix(A).astype(np.float32).toarray(); return A
+        return read_mtx(pattern_spec[4:])
     kind, *rest = pattern_spec.split(":")
     A = np.zeros((n, n), np.float32)
     if kind == "plaw":
@@ -461,7 +477,7 @@ def spmv_search(h, w, A, N=1, trees=("chain", "binary"), formats=("csr", "coo", 
                         def tree_cost(tr, fmts=fmts, xp=xp, bounds=bounds):
                             if tr.holder != 0: return float("inf")
                             g_ = spmv_dag(h, w, Ar, N, tr, fmts, xp, bounds); S_, _ = spmv_schedule(g_, h, w, Ar, X)
-                            return CD.simulate(S_, 5, 0.5, 5, relay=False, HOP_PT=1, contention=True, SEG=40)
+                            return CD.predict(S_)        # the one model (2026-12-03; was calib2)
                         # every evaluation simulates the whole SpMV (~0.1 s), so the search runs the named families
                         # plus a short anneal, not the 328,010-tree exhaustive pass GEMV can afford
                         tname, tree, _, _ = RS.search(w, tree_cost, exhaustive=False, local_iters=60, verbose=False)
@@ -469,7 +485,7 @@ def spmv_search(h, w, A, N=1, trees=("chain", "binary"), formats=("csr", "coo", 
                     ok, why = S.verify(); assert ok, why
                     val = MIS.run_numpy(S, mats)
                     err = max(float(np.abs(val[("P", i, 0)] - ref[rbnd[i]:rbnd[i+1]]).max()) for i in range(h))
-                    cost = CD.simulate(S, 5, 0.5, 5, relay=False, HOP_PT=1, contention=True, SEG=40)
+                    cost = CD.predict(S)        # the one model (2026-12-03; was calib2); the result key "calib2" is kept for the readers
                     nzs = list(g.nnz.values()); mc, words = BD.comm_volume(S)
                     tw = sum(max(1, tile_words(t, g.fmt_slab[k])) for k, t in S.tile_slabs.items())
                     worst = max(sum(tile_cycles(S.tile_stats[(s2, i, j)], g.fmt_slab[(s2, i, j)], N) for s2 in range(g.xp[j])) for (i, j) in tiles)
@@ -481,7 +497,7 @@ def spmv_search(h, w, A, N=1, trees=("chain", "binary"), formats=("csr", "coo", 
     return rows
 
 
-def build_spmv_design(h, w, A, N, design, arch, out, mode="segments", fmt="auto"):
+def build_spmv_design(h, w, A, N, design, arch, out, mode="segments", fmt="auto", dtype="f32"):
     """package from an EXPLICIT design (the extractor's output, spmv_extract.py --save): design = {reorder, rbnd, cbnd,
     xp (per PE column), tree (nested tuple of PE columns, JSON lists accepted)}.  Same package layout as build_spmv."""
     import gen_lean, make_initial_store as MIS, cost_dag as CD
@@ -497,10 +513,10 @@ def build_spmv_design(h, w, A, N, design, arch, out, mode="segments", fmt="auto"
     g = spmv_dag(h, w, Ar, N, tup(design["tree"]), fmts, xp, (rbnd, cbnd)); S, mats = spmv_schedule(g, h, w, Ar, X)
     ok, why = S.verify(); assert ok, why
     val = MIS.run_numpy(S, mats); err = max(float(np.abs(val[("P", i, 0)] - ref[rbnd[i]:rbnd[i+1]]).max()) for i in range(h))
-    calib2 = round(CD.simulate(S, 5, 0.5, 5, relay=False, HOP_PT=1, contention=True, SEG=40))
+    calib2 = round(CD.predict(S))   # the one model (2026-12-03); key name kept
     want = lambda blk: (ref[rbnd[blk[1]]:rbnd[blk[1]+1]] if blk[0] == "P" and blk[2] == 0 else None)
     extra = lambda o, tables, stores, info: MIS.write_stores(S, mats, want, o, 1, "spmv")
-    gen_lean.build(S, out, arch, "spmv", n, mode=mode, extra=extra)
+    gen_lean.build(S, out, arch, "spmv", n, mode=mode, extra=extra, dtype=dtype)
     nzs = list(g.nnz.values())
     json.dump({"nnz": int(sum(nzs)), "nnz_max_tile": max(nzs), "nnz_balance": round(sum(nzs) / (h * w * max(nzs)), 2), "N": N, "tree": str(tup(design["tree"])),
                "xp": xp, "format": fmt, "format_mix": {f: sum(1 for k in g.fmts if g.fmts[k] == f and g.nnz[k]) for f in FORMATS}, "reorder": ro, "split": "design",

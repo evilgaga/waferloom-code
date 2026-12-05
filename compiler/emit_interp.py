@@ -33,7 +33,7 @@ STMT_KERNELS = []        # kernelgen.Spec list of the schedule being emitted (op
 STMT_KERNEL_OF = {}      # op name -> index into STMT_KERNELS
 OP = {"GEMM": 1, "TRSM": 2, "CHOL": 3, "ADD": 4, "SEND": 5, "RECV": 6, "CTRL": 7, "WAIT": 8, "END": 9, "GEMMN": 10, "GEMMNT": 11, "TRSMRT": 12, "REBIND": 13, "MATVEC": 14, "PIVOT": 15, "SCALE": 16, "GER": 17,
       "HALO": 18, "STENCIL": 19, "LOOPSTART": 20, "LOOPEND": 21, "TRANSPOSE": 22, "HALO_EW": 23, "HALO_NS": 24, "STENCIL9": 25, "TILE": 26,
-      "WAITM": 27, "RECVADD": 28, "ADDFWD": 29, "SPMV": 30, "SPMM": 31, "SPMV_COO": 32, "SPMM_COO": 33, "SPMV_ELL": 34, "SPMM_ELL": 35, "SPMV_DIA": 36, "SPMM_DIA": 37, "SEND2": 38, "RECV2": 39, "STMT": 40, "RECVS": 41, "RECV2S": 42, "RECVADDS": 43, "ADDFWDS": 44}
+      "WAITM": 27, "RECVADD": 28, "ADDFWD": 29, "SPMV": 30, "SPMM": 31, "SPMV_COO": 32, "SPMM_COO": 33, "SPMV_ELL": 34, "SPMM_ELL": 35, "SPMV_DIA": 36, "SPMM_DIA": 37, "SEND2": 38, "RECV2": 39, "STMT": 40, "RECVS": 41, "RECV2S": 42, "RECVADDS": 43, "ADDFWDS": 44, "SENDS": 45, "SEND2S": 46}
 DIRS = {"E": "EAST", "W": "WEST", "N": "NORTH", "S": "SOUTH", "RAMP": "RAMP"}
 MAX_Q = 6
 MAX_OUTSTANDING = 6          # usable microthreads on wse3 are 2..7
@@ -59,10 +59,22 @@ MAX_VIEW4D_INFLIGHT = 2
 def view_is_1d(g):
     """a single-frame one-row or one-column view is a mem1d_dsd (VIEW_1D); a bundle view is always mem4d"""
     return VIEW_1D and g[3] == 1 and (g[0] == 1 or g[1] == 1)
-SYNC_RECV = True        # synchronous receive segment (2026-12-02): a landing receive posted in its own sub-step is a BLOCKING
+SYNC_RECV = __import__("os").environ.get("WL_SYNC_RECV", "1") != "0"   # A/B switch WL_SYNC_RECV=0 (2026-12-03); synchronous receive segment (2026-12-02): a landing receive posted in its own sub-step is a BLOCKING
                         # fabric-to-memory move (no microthread, no completion task, no step-task round trip), the form of
                         # Tungsten's sendrecv and MeshGEMV's @faddh.  Sends stay asynchronous (every PE posts its sends before it
                         # blocks, so no two PEs wait on each other).  Lookahead posting of receives is off under it.
+SYNC_TAIL_SEND = __import__("os").environ.get("WL_SYNC_TAIL_SEND", "1") != "0"   # A/B switch WL_SYNC_TAIL_SEND=0; (2026-12-03) a send after the PE's last receive, outside a loop, is a BLOCKING memory-to-fabric move
+                        # (SENDS 45, MeshGEMV's leaf @fmovh): nothing after it waits on another PE, so blocking cannot deadlock,
+                        # and the PE's finish no longer waits for a completion task (the leaves of a reduction tree)
+# buffered blocking sends (2026-12-04): a send of at most SEND_BUF_WORDS words is a BLOCKING memory-to-fabric move
+# anywhere (loops included): it completes into the fabric buffers between the two PEs without the receiver taking part,
+# so it cannot wait on another PE, and being blocking it holds no microthread, needs no completion task and leaves no
+# write-after-read hazard on its buffer.  A halo exchange round then has nothing outstanding, and the segment boundary
+# after it disappears (emit_df_unrolled merges boundaries that wait for nothing): a time step is straight-line code.
+# The capacity is an assumption of the fabric (router + input-queue buffering) checked on the SDK 2.10 simulator
+# (batch18); WL_SEND_BUF_WORDS=0 restores the batch17 form (async sends with completion tasks).
+SEND_BUF_WORDS = int(__import__("os").environ.get("WL_SEND_BUF_WORDS", "16"))
+def view_words(g): return g[0] * g[1] * g[3]
 SYNC_FUSED = True       # the fused receives too (Y += stream, out = in + Y): the blocking @fadds of a reduction level (MeshGEMV form)
 BATCH_WAIT = True       # phase fusion (2026-12-02): one WAIT for every hazard of a sub-step's transfers before the first post, so an
                         # exchange round is one segment (per-post waits split a 4-transfer halo round into up to four segments)
@@ -71,11 +83,14 @@ HOIST = True       # lookahead 1: post the next sub-step's transfers before this
 
 
 class Store:
-    def __init__(self):
+    def __init__(self, alignment=1):
+        assert alignment >= 1
+        self.alignment = alignment
         self.off = 0; self.map: Dict[str, Tuple[int, int]] = {}
 
     def get(self, name: str, words: int) -> int:
         if name not in self.map:
+            self.off = (self.off + self.alignment - 1) // self.alignment * self.alignment
             self.map[name] = (self.off, words); self.off += words
         return self.map[name][0]
 
@@ -265,6 +280,18 @@ class AsyncTracker:
             self.prog.append(ins("RECV2S", q, off, nr, nc, stride, 0, nf * 65536 + fs if nf > 1 else 0))
         else: self.prog.append(ins("RECVS", q, off, words, 0))
 
+    def post_sync_send(self, q: int, off: int, words: int):
+        """blocking send of [off, off+words) on output queue q: waits for an older op on the queue and for every
+        transfer writing the buffer, then completes before the next instruction"""
+        bit = qbit("send", q)
+        need = ([bit] if bit in self.out else []) + self.conflicts(off, words, writes=False)
+        self.wait(need)
+        g = VIEW_GEOM.get((off, words))
+        if g:
+            nr, nc, stride, nf, fs = g
+            self.prog.append(ins("SEND2S", q, off, nr, nc, stride, 0, nf * 65536 + fs if nf > 1 else 0))
+        else: self.prog.append(ins("SENDS", q, off, words, 0))
+
     def post_sync_fused(self, kind: str, q: int, off: int, words: int, qout: int = None):
         """blocking fused receive: Y += stream (RECVADDS) or out stream = in stream + Y (ADDFWDS), the form of
         MeshGEMV's @faddh; nothing stays outstanding on the input queue, nor on the output queue of an add-forward"""
@@ -378,7 +405,7 @@ def in_q_of(qm, cid):
     return qm.iq.get(cid)
 
 
-def program_df(exdf, color_of: Dict[str, int], b: int) -> Tuple[Dict, Dict, Dict]:
+def program_df(exdf, color_of: Dict[str, int], b: int, *, store_alignment=1) -> Tuple[Dict, Dict, Dict]:
     tables, stores, qmaps = {}, {}, {}
     pes = sorted({pe for subs in exdf.steps for sub in subs for pe in sub} | {exdf.sched.home(blk) for blk in exdf.sched.initial}
                  | {(y, x) for y in range(exdf.sched.h) for x in range(exdf.sched.w)})     # idle PEs get an END-only program
@@ -392,7 +419,7 @@ def program_df(exdf, color_of: Dict[str, int], b: int) -> Tuple[Dict, Dict, Dict
     switched = getattr(exdf, "mode", "relay") in ("switched", "ring")
     ring = getattr(exdf, "mode", "relay") == "ring"
     for pe in pes:
-        st = Store(); prog = []; qm = QueueMap(dynamic=dynamic)
+        st = Store(alignment=store_alignment); prog = []; qm = QueueMap(dynamic=dynamic)
         bundles = getattr(S_, "bundles", ())          # field bundles (stencil_eq): members of one bundle lie consecutively
         mate = {m: tuple(b) for b in bundles for m in b}
         placed = set()
@@ -466,6 +493,12 @@ def program_df(exdf, color_of: Dict[str, int], b: int) -> Tuple[Dict, Dict, Dict
         # (a COUNTER, not a set: two drains of one sub-step share the queue AND the scratch offset, so identical keys
         #  occur legitimately; a set dropped the second receive -- the multicast-lowering wrong results of 2026-11-26)
         from collections import Counter
+        # SYNC_TAIL_SEND: the index after which this PE receives nothing more (no landing, fused or stream receive)
+        def _has_rx(pst): return bool(pst.recvs or getattr(pst, "recvadds", None) or getattr(pst, "addfwds", None) or getattr(pst, "recvstreams", None))
+        last_rx = max([i for i, (_, p_) in enumerate(items) if _has_rx(p_)], default=-1)
+        def buffered(off, w_):
+            g_ = VIEW_GEOM.get((off, w_))
+            return SEND_BUF_WORDS > 0 and (view_words(g_) if g_ else w_) <= SEND_BUF_WORDS
         for idx, (si, pst) in enumerate(items):
             if body_idx is not None and idx == body_idx:
                 if trk: trk.wait_all()
@@ -490,7 +523,9 @@ def program_df(exdf, color_of: Dict[str, int], b: int) -> Tuple[Dict, Dict, Dict
                             # drain) completed -- its router must have passed the previous stream's ADV before new data
                             cid_ = inv_oq_cid(qm, q); qi = in_q_of(qm, cid_)
                             if qi is not None and qbit("recv", qi) in trk.out: trk.wait([qbit("recv", qi)])
-                        trk.post("send", q, off, w_)
+                        if not ring and not switched and ((SYNC_TAIL_SEND and body_idx is None and idx > last_rx and not VIEW_GEOM.get((off, w_))) or buffered(off, w_)):
+                            trk.post_sync_send(q, off, w_)
+                        else: trk.post("send", q, off, w_)
                 # streaming ops and landing receives after the sends, in the senders' order (PEStep.rx_order) so that
                 # two transfers of one queue are consumed in the order they were posted
                 order = getattr(pst, "rx_order", [])
@@ -538,6 +573,7 @@ def program_df(exdf, color_of: Dict[str, int], b: int) -> Tuple[Dict, Dict, Dict
                 ovl = lambda off, w_, lst: any(trk._ovl(off, w_, o, ww) for o, ww in lst)
                 for q, off, w_ in nsends:
                     bit = qbit("send", q)
+                    if not ring and not switched and buffered(off, w_): held.add(q); continue       # blocking, in its own place
                     if q in held or bit in trk.out or not trk.free or trk.conflicts(off, w_, writes=False) or ovl(off, w_, wr):
                         held.add(q); continue
                     if ring:

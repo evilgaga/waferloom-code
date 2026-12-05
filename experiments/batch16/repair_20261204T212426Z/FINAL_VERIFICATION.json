@@ -1,0 +1,10 @@
+{
+  "simulator_packages_passed": 4,
+  "outputs_checked": 12800,
+  "promoted_sources_match": true,
+  "generator_tests_passed": 2,
+  "hardware_verified": true,
+  "hardware_runs_passed": 15,
+  "hardware_runs_planned": 15,
+  "hardware_completed_at": "2026-12-04T22:13:39.507757+00:00"
+}

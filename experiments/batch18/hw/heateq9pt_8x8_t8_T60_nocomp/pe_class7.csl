@@ -1,0 +1,238 @@
+// generated interpreter PE program (wse3-hw, SDK 1.4 semantics): heateq9pt 8x8 tiles 8x8 r=1 periodic T=60 LEAN (straight-line)
+// GEMM-shaped ops use the outer-product formulation (v2 of the single-PE benchmark) with comptime
+// tile dims BM x BK x BN = 1 x 1 x 1 and runtime base offsets.
+// Completion protocol: one completion task per queue sets its bit in done_m; the interpreter
+// owns `posted`.  WAIT / WAITM are re-checkable: if the required bits are not all set the PE
+// backs up pc and suspends; stale/coalesced activations merely re-execute the wait.  WAITM waits
+// only for the ops in its mask (a compute waits for the transfers touching its buffers and
+// nothing else), so the other transfers overlap the compute.  The microthread of every async op
+// is assigned by the table (at most 6 outstanding, one per queue).
+param memcpy_params;
+param store_words: i16;
+param in2_color: color; param in2_used: bool; param in3_color: color; param in3_used: bool; param in4_color: color; param in4_used: bool; param in5_color: color; param in5_used: bool; param in6_color: color; param in6_used: bool; param in7_color: color; param in7_used: bool; param out2_color: color; param out2_used: bool; param out3_color: color; param out3_used: bool; param out4_color: color; param out4_used: bool; param out5_color: color; param out5_used: bool; param out6_color: color; param out6_used: bool; param out7_color: color; param out7_used: bool;
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+const timestamp = @import_module("<time>");
+const math = @import_module("<math>");
+const tile_config = @import_module("<tile_config>");
+const input_queue_config = tile_config.input_queue_config;
+
+
+var store = @zeros([store_words]f32);
+var store_ptr: [*]f32 = &store;
+var tsc = @zeros([3]u32); var tsc_start = @zeros([3]u16); var tsc_end = @zeros([3]u16);
+var tsc_ptr: [*]u32 = &tsc;
+var posted: u16 = 0;
+var done_m: u16 = 0;
+var ut: u16 = 2;
+
+const iq2 = @get_input_queue(2);
+const iq3 = @get_input_queue(3);
+const iq4 = @get_input_queue(4);
+const iq5 = @get_input_queue(5);
+const iq6 = @get_input_queue(6);
+const iq7 = @get_input_queue(7);
+const oq2 = @get_output_queue(2);
+const oq3 = @get_output_queue(3);
+const oq4 = @get_output_queue(4);
+const oq5 = @get_output_queue(5);
+const oq6 = @get_output_queue(6);
+const oq7 = @get_output_queue(7);
+var fin2 = @get_dsd(fabin_dsd, .{ .extent = 1, .input_queue = iq2 });
+var fin3 = @get_dsd(fabin_dsd, .{ .extent = 1, .input_queue = iq3 });
+var fin4 = @get_dsd(fabin_dsd, .{ .extent = 1, .input_queue = iq4 });
+var fin5 = @get_dsd(fabin_dsd, .{ .extent = 1, .input_queue = iq5 });
+var fin6 = @get_dsd(fabin_dsd, .{ .extent = 1, .input_queue = iq6 });
+var fin7 = @get_dsd(fabin_dsd, .{ .extent = 1, .input_queue = iq7 });
+var fout2 = @get_dsd(fabout_dsd, .{ .extent = 1, .output_queue = oq2 });
+var fout3 = @get_dsd(fabout_dsd, .{ .extent = 1, .output_queue = oq3 });
+var fout4 = @get_dsd(fabout_dsd, .{ .extent = 1, .output_queue = oq4 });
+var fout5 = @get_dsd(fabout_dsd, .{ .extent = 1, .output_queue = oq5 });
+var fout6 = @get_dsd(fabout_dsd, .{ .extent = 1, .output_queue = oq6 });
+var fout7 = @get_dsd(fabout_dsd, .{ .extent = 1, .output_queue = oq7 });
+
+
+var store0 = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{1} -> store[i] });
+fn mem(off: i16, words: i16) mem1d_dsd {
+    return @set_dsd_length(@increment_dsd_offset(store0, off, f32), @as(u16, words));
+}
+var view_1x10_s10 = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{10} -> store[i * 1] });
+var view_8x1_s10 = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{8} -> store[i * 10] });
+fn view_dsd1(off: i16, nr: i16, nc: i16, stride: i16) mem1d_dsd {
+    var d = view_1x10_s10;
+    if (nr == 1 and nc == 10 and stride == 10) { d = view_1x10_s10; }
+    if (nr == 8 and nc == 1 and stride == 10) { d = view_8x1_s10; }
+    return @increment_dsd_offset(d, off, f32);
+}
+
+const BM: i16 = 1; const BK: i16 = 1; const BN: i16 = 1;
+var tmp = @zeros([1]f32);
+// file-scope DSDs are `var` (F9): `const` DSDs are SSA values materialized at first use and fail the
+// hw backend's dominance check after inlining
+
+var dsd_l78_s1 = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{78} -> store[i * 1] });
+
+
+
+
+
+
+
+
+
+
+fn fmins(a: f32, b: f32) f32 { if (a < b) { return a; } return b; }
+fn fmaxs(a: f32, b: f32) f32 { if (a > b) { return a; } return b; }
+
+
+fn tile_heateq9pt_update0_8x8(oxB_off: i16, ix_off: i16) void {
+    var tv0 = @increment_dsd_offset(dsd_l78_s1, oxB_off + (11), f32);
+    var tv1 = @increment_dsd_offset(dsd_l78_s1, ix_off + (0), f32);
+    @fmuls(tv0, tv1, 0.00390625);
+    tv1 = @increment_dsd_offset(dsd_l78_s1, ix_off + (1), f32);
+    @fmacs(tv0, tv0, tv1, 0.0078125);
+    tv1 = @increment_dsd_offset(dsd_l78_s1, ix_off + (2), f32);
+    @fmacs(tv0, tv0, tv1, 0.00390625);
+    tv1 = @increment_dsd_offset(dsd_l78_s1, ix_off + (10), f32);
+    @fmacs(tv0, tv0, tv1, 0.0078125);
+    tv1 = @increment_dsd_offset(dsd_l78_s1, ix_off + (11), f32);
+    @fmacs(tv0, tv0, tv1, 0.953125);
+    tv1 = @increment_dsd_offset(dsd_l78_s1, ix_off + (12), f32);
+    @fmacs(tv0, tv0, tv1, 0.0078125);
+    tv1 = @increment_dsd_offset(dsd_l78_s1, ix_off + (20), f32);
+    @fmacs(tv0, tv0, tv1, 0.00390625);
+    tv1 = @increment_dsd_offset(dsd_l78_s1, ix_off + (21), f32);
+    @fmacs(tv0, tv0, tv1, 0.0078125);
+    tv1 = @increment_dsd_offset(dsd_l78_s1, ix_off + (22), f32);
+    @fmacs(tv0, tv0, tv1, 0.00390625);
+}
+fn tile_heateq9pt_update1_8x8(ox_off: i16, ixB_off: i16) void { tile_heateq9pt_update0_8x8(ox_off, ixB_off); }
+fn tile_dispatch(a1: i16, a2: i16, a3: i16, a4: i16, a5: i16, a6: i16, a7: i16) void {
+    switch (a1) {
+        0 => { tile_heateq9pt_update0_8x8(a2, a3); },
+        1 => { tile_heateq9pt_update1_8x8(a2, a3); },
+        else => {},
+    }
+}
+
+const step_id: local_task_id = @get_local_task_id(8);
+const din2_id: local_task_id = @get_local_task_id(9);
+task din2() void { done_m |= 1; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const din3_id: local_task_id = @get_local_task_id(10);
+task din3() void { done_m |= 2; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const din4_id: local_task_id = @get_local_task_id(11);
+task din4() void { done_m |= 4; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const din5_id: local_task_id = @get_local_task_id(12);
+task din5() void { done_m |= 8; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const din6_id: local_task_id = @get_local_task_id(13);
+task din6() void { done_m |= 16; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const din7_id: local_task_id = @get_local_task_id(14);
+task din7() void { done_m |= 32; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const dout2_id: local_task_id = @get_local_task_id(15);
+task dout2() void { done_m |= 64; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const dout3_id: local_task_id = @get_local_task_id(16);
+task dout3() void { done_m |= 128; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const dout4_id: local_task_id = @get_local_task_id(17);
+task dout4() void { done_m |= 256; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const dout5_id: local_task_id = @get_local_task_id(18);
+task dout5() void { done_m |= 512; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const dout6_id: local_task_id = @get_local_task_id(19);
+task dout6() void { done_m |= 1024; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+const dout7_id: local_task_id = @get_local_task_id(20);
+task dout7() void { done_m |= 2048; if ((done_m & wait_mask) == wait_mask) { advance_fn(); } }
+
+fn finish() void {
+    timestamp.get_timestamp(&tsc_end);
+    var borrow: u32 = 0;
+    var i: i16 = 0;
+    while (i < 3) : (i += 1) {
+        const a: u32 = @as(u32, tsc_end[i]);
+        const b: u32 = @as(u32, tsc_start[i]) + borrow;
+        if (a >= b) { tsc[i] = a - b; borrow = 0; } else { tsc[i] = a + 65536 - b; borrow = 1; }
+    }
+    sys_mod.unblock_cmd_stream();
+}
+
+// ---- straight-line program of PE class 7 (3 PEs) ----
+fn seg_1() void {
+    @fmovs(@set_dsd_length(fout2, 8), @increment_dsd_offset(view_8x1_s10, 90, f32));
+    @fmovs(@set_dsd_length(fout3, 8), @increment_dsd_offset(view_8x1_s10, 83, f32));
+    @fmovs(@increment_dsd_offset(view_8x1_s10, 82, f32), @set_dsd_length(fin2, 8));
+    @fmovs(@increment_dsd_offset(view_8x1_s10, 91, f32), @set_dsd_length(fin3, 8));
+    @fmovs(@set_dsd_length(fout4, 10), @increment_dsd_offset(view_1x10_s10, 82, f32));
+    @fmovs(@set_dsd_length(fout5, 10), @increment_dsd_offset(view_1x10_s10, 152, f32));
+    @fmovs(@increment_dsd_offset(view_1x10_s10, 72, f32), @set_dsd_length(fin4, 10));
+    @fmovs(@increment_dsd_offset(view_1x10_s10, 162, f32), @set_dsd_length(fin5, 10));
+    @fmovs(@set_dsd_length(fout2, 8), @increment_dsd_offset(view_8x1_s10, 190, f32));
+    @fmovs(@set_dsd_length(fout3, 8), @increment_dsd_offset(view_8x1_s10, 183, f32));
+    @fmovs(@increment_dsd_offset(view_8x1_s10, 182, f32), @set_dsd_length(fin2, 8));
+    @fmovs(@increment_dsd_offset(view_8x1_s10, 191, f32), @set_dsd_length(fin3, 8));
+    @fmovs(@set_dsd_length(fout4, 10), @increment_dsd_offset(view_1x10_s10, 182, f32));
+    @fmovs(@set_dsd_length(fout5, 10), @increment_dsd_offset(view_1x10_s10, 252, f32));
+    @fmovs(@increment_dsd_offset(view_1x10_s10, 172, f32), @set_dsd_length(fin4, 10));
+    @fmovs(@increment_dsd_offset(view_1x10_s10, 262, f32), @set_dsd_length(fin5, 10));
+    iter += 1; if (iter < 30) { seg_next = 1; wait_mask = posted; if ((done_m & wait_mask) == wait_mask) { @activate(step_id); } return; }
+    seg_next = -1; finish(); return;
+}
+
+fn seg_0() void {
+    seg_next = 1; wait_mask = posted; if ((done_m & wait_mask) == wait_mask) { if (depth < 8) { depth += 1; clear_wait(); seg_1(); } else { @activate(step_id); } }
+}
+
+var seg_next: i16 = 0;
+var iter: i16 = 0;
+var wait_mask: u16 = 0;
+var depth: i16 = 0;
+fn clear_wait() void { posted &= ~wait_mask; done_m &= ~wait_mask; wait_mask = 0; }
+fn advance_fn() void {
+    // called from a completion task once the pending segment's mask is satisfied, or from the step task
+    clear_wait(); depth = 0;
+    const s = seg_next;
+    switch (s) {
+        0 => { seg_0(); },
+        1 => { seg_1(); },
+        else => {},
+    }
+}
+task advance() void {
+    if ((done_m & wait_mask) != wait_mask) { return; }
+    advance_fn();
+}
+
+
+fn f_run() void {
+    timestamp.enable_tsc();
+    timestamp.get_timestamp(&tsc_start);
+    posted = 0; done_m = 0; seg_next = 0; iter = 0; wait_mask = 0; depth = 0;
+    @activate(step_id);
+}
+
+comptime {
+    @bind_local_task(advance, step_id);
+    @bind_local_task(din2, din2_id);
+    @bind_local_task(din3, din3_id);
+    @bind_local_task(din4, din4_id);
+    @bind_local_task(din5, din5_id);
+    @bind_local_task(din6, din6_id);
+    @bind_local_task(din7, din7_id);
+    @bind_local_task(dout2, dout2_id);
+    @bind_local_task(dout3, dout3_id);
+    @bind_local_task(dout4, dout4_id);
+    @bind_local_task(dout5, dout5_id);
+    @bind_local_task(dout6, dout6_id);
+    @bind_local_task(dout7, dout7_id);
+    if (in2_used) { @initialize_queue(iq2, .{ .color = in2_color }); }
+    if (in3_used) { @initialize_queue(iq3, .{ .color = in3_color }); }
+    if (in4_used) { @initialize_queue(iq4, .{ .color = in4_color }); }
+    if (in5_used) { @initialize_queue(iq5, .{ .color = in5_color }); }
+    if (in6_used) { @initialize_queue(iq6, .{ .color = in6_color }); }
+    if (in7_used) { @initialize_queue(iq7, .{ .color = in7_color }); }
+    if (out2_used) { @initialize_queue(oq2, .{ .color = out2_color }); }
+    if (out3_used) { @initialize_queue(oq3, .{ .color = out3_color }); }
+    if (out4_used) { @initialize_queue(oq4, .{ .color = out4_color }); }
+    if (out5_used) { @initialize_queue(oq5, .{ .color = out5_color }); }
+    if (out6_used) { @initialize_queue(oq6, .{ .color = out6_color }); }
+    if (out7_used) { @initialize_queue(oq7, .{ .color = out7_color }); }
+    @export_symbol(store_ptr, "store");
+    @export_symbol(tsc_ptr, "tsc");
+    @export_symbol(f_run);
+}

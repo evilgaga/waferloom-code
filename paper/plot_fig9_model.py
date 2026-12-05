@@ -1,8 +1,14 @@
 """Fig. 9: measured cycles against model cycles for every Table 4 setting the model prices.
 Model = the cost_dag.predict value of the reported design (topk.json of batch13/19; Cholesky n=128 from
 experiments/fit_unified.json; apps from the model.json written at generation).  Measured = Table 4 "ours"
-(kernels: CS-3; apps: SDK 2.10 simulator)."""
+(kernels: CS-3; apps: SDK 2.10 simulator).
+
+Self-contained: needs only Python 3 with matplotlib and numpy (pip install matplotlib numpy); the data are the
+lists below, so editing a number and re-running is enough.  Run from the directory where the figure should land:
+    python3 plot_fig9_model.py            -> fig9_model.pdf (used by the paper), fig9_model.svg, fig9_model.png
+"""
 import matplotlib
+import numpy as np
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import rcParams
@@ -27,7 +33,6 @@ A = [
  ("SWE", "8x8, 1x1", 5607, 78755), ("SWE", "2x2, 4x4", 5465, 106028), ("SWE", "8x8, 4x4", 5945, 135955),
 ]
 
-import numpy as np
 fig, ax = plt.subplots(figsize=(3.5, 2.5))
 lo, hi = 150, 3e5
 ax.axhspan(1 / 1.1, 1.1, color="#e9e9e9", lw=0, zorder=0)

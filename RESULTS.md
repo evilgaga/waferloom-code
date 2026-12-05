@@ -42,6 +42,19 @@ role_chol 每 PE 平均时间分桶（batch4 G3 prof 包）：n=64 时计算 / �
 | 块级 SpGEMM | n=256，plaw12 | 74,225 | 无 WSE 基线 | — | batch4b |
 | 3D 列 stencil | Z=64，T=10 | 10,564 | EPCC / 官方 25 点未测 | — | batch2b H |
 
+## batch8：外积形式对行形式（CS-3，2026-12-03 第一轮，单次运行）
+
+| 包 | 行形式 | 外积形式 | 比值 |
+|---|---:|---:|---:|
+| role LU n=128 | 240,628 | 196,978 | 1.222（同轮配对；模型预测 1.763） |
+| 单 PE GEMM b=8 | 2,954 | 待测（第一轮编译失败，已修复） | — |
+| 单 PE Cholesky n=16 b=8 | 12,297 | 待测 | — |
+| GEMM n=64 | 25,274 | 待测 | — |
+| Cholesky n=64 taskproto | 66,369 | 待测 | — |
+| Cholesky n=128 taskproto | 196,386 | 待测 | — |
+
+来源：服务器报告 `results_cs3_20261203T055850Z`；细节见 `experiments/batch8/README.md` 与 README_experiments §49。
+
 ## SDK 模拟器（与 CS-3 数分开报告）
 
 | 项 | 我方 | 基线 | 来源 |
@@ -58,8 +71,9 @@ role_chol 每 PE 平均时间分桶（batch4 G3 prof 包）：n=64 时计算 / �
 
 - 稀疏常数：在 batch2b 的十个 SpMV/SpMM 包上重拟合，模型/实测在 0.95–1.07 之间（拟合误差，非留出验证）；两个 xp 包为 1.23 / 1.26。`experiments/fit_sparse.py`。
 - 瓦片核：`tilegen.TILE_COST = "measured"`（2026-12-02），一维语句用 `pe_bench` 的 v1_rowfmacs 常数，tile1 三个内核为 1.018 / 0.997 / 0.997，留一验证 0.98–1.03。`experiments/fit_tile.py`、`fit_tile.json`。
-- 稠密端到端：9 个 CS-3 点，新瓦片公式不带乘数时 rms 对数误差 0.116；旧公式统一乘 2.0 为 0.115（修复 `model_breakdown.KER` 漏掉 LU `gemm_sub` 的 bug 之后，修复前为 0.170）。
+- 稠密端到端：9 个 CS-3 点，新瓦片公式不带乘数时 rms 对数误差 0.119（`tilegen.cost` 改用内核自身步长之后）；旧公式统一乘 2.0 为 0.115（修复 `model_breakdown.KER` 漏掉 LU `gemm_sub` 的 bug 之后，修复前为 0.170）。
+- 外积形式的 GEMM 类瓦片（2026-12-02，`tilegen.GEMM_FORM = "outer"`）：b=8 瓦片模型 3,799 → 1,179；端到端模型加速 GEMM n=64 2.78×，Cholesky n=64 / 128 / 256 1.37× / 1.56× / 1.85×，LU n=128 1.71×。CS-3 上第一个配对（role LU）实测 1.222×，模型预测 1.763×偏高；其余配对见 batch8 第二轮。
 
 ## 待测（论文草稿中暂为草稿值，不在上表）
 
-SuiteSparse 三个矩阵上的提取器对枚举；社区 LU n=128；EPCC 与官方 25 点 stencil；SpMM f16 与 CereSpMM 同精度对比；GEMV twolevel2 / kary3 的 CS-3 数；batch5 / batch6 / batch7、sim7 / sim8 全部包（集群 2026-12-01 起不可用）。
+SuiteSparse 三个矩阵上的提取器对枚举；社区 LU n=128；EPCC 与官方 25 点 stencil；SpMM f16 与 CereSpMM 同精度对比；GEMV twolevel2 / kary3 的 CS-3 数；batch5 / batch6 / batch7 / batch8、sim7 / sim8 全部包（集群 2026-12-01 起不可用）。运行顺序见 `experiments/SERVER_QUEUE.md`。

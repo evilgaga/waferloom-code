@@ -55,7 +55,12 @@ def build(S, out, arch, kind, n, matvec_dims=None, dtype="f32", layout="cyclic",
     f = fab[0]
     if f is None: f = F.Fabric(S.h, S.w); f.allocate([ex.streams], auto_split=False)
     emit_interp.STMT_KERNELS = list(getattr(S, "stmt_kernels", [])); emit_interp.STMT_KERNEL_OF = dict(getattr(S, "stmt_kernel_of", {}))
-    emit_interp.STORE_MAPS = {}; tables, stores, qmaps = emit_interp.program_df(ex, color_of, S.b)
+    # Sparse metadata blocks have variable, often odd, lengths. Packed FP16
+    # fabric transfers need an even half-element offset (batch16 SDK 2.10
+    # regression: offset 685 corrupts a reduction; 684 is exact). Align before
+    # assigning offsets so instructions, host inputs and references agree.
+    store_alignment = 2 if dtype == "f16" and kind == "spmv" else 1
+    emit_interp.STORE_MAPS = {}; tables, stores, qmaps = emit_interp.program_df(ex, color_of, S.b, store_alignment=store_alignment)
     tiles = list(getattr(S, "tiles", {}).values()) or None
     info = emit_df_unrolled.emit(S.h, S.w, f, tables, stores, qmaps, out, f"{S.name} LEAN (straight-line)", arch=arch, matvec_dims=matvec_dims, dtype=dtype, tiles=tiles)
     # .bss budget (batch 2 CS-3, 2026-11-27): unrolled packages with store_words 5,120-5,504 (line_gemm_1x8_n64, chol_25d n=128)

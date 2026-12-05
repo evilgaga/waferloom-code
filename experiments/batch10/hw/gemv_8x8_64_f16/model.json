@@ -1,0 +1,16 @@
+{
+ "tree": "((0+*(1+*2))+*(*(3+*(*4+5))+(*6+7)))",
+ "stats": {
+  "depth": 4,
+  "max_fanin": 1,
+  "max_dist": 2,
+  "hop_sum": 10,
+  "P": 8
+ },
+ "colors": 4,
+ "queues": {
+  "max_recv_colors": 4,
+  "max_send_colors": 1
+ },
+ "steps": 5
+}

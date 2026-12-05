@@ -699,3 +699,44 @@ Xulu：先改设计，再统一跑；生成 CSL 后自己对照手写代码复�
 3. **输出队列轮换**（想过，没做）：一个方向两个队列交替能去掉"复用前等上一轮发送"的段界，但 4 向 × 2 相 = 8 个发送色超过 6 个输出队列；而这种等待在发送早已完成时是内联推进，便宜，所以不做。
 4. 专用 MeshGEMM 发射器与通用路径的逐条对照：未做。
 sim8 三组 A/B（K 12 包、G 5 包、C 1 包）见 `sim8/README.md`。regress 30/30。
+
+
+## 48. 外积形式的 GEMM 类瓦片、直接调用、两处修正（2026-12-02；`experiments/batch8/`）
+
+动机：§36 tile1 包说瓦片核比公式慢 2.3–2.6×；`experiments/fit_tile.py` 找到原因：一维语句的价钱应按 pe_bench v1_rowfmacs（34.3 + n/0.498），b=8 的 GEMM 瓦片 64 条短指令里约三分之二是每条指令的固定开销（`tilegen.TILE_COST = "measured"`，tile1 三点 1.018 / 0.997 / 0.997；稠密 9 点 rms 对数误差 0.119，不带乘数；修了 `model_breakdown.KER` 漏 LU `gemm_sub` 的 bug）。n=64 Cholesky 的时间约等于每个面板 chol → trsm → syrk 串行链的瓦片延迟之和。
+改动：GEMM 类瓦片改为外积形式（`tilegen.GEMM_FORM`，默认 "outer"）：每个 k 一条二维 `@fmuls`（A 列沿 c 广播、B 行沿 r 广播，零步长 mem4d）到 scratch `tile_tmp`，再一条扁平 `@fadds/@fsubs`；b=8 瓦片模型 3,799 → 1,179。chol / trsm 不改：三角区域每步大小在变，二维 DSD 长度须为常数，整块计算加辅助一维操作后模型无收益（chol 约 3,140 对 3,155，trsm 约 2,300 对 2,171）。DSR：逐操作数扁平 + 广播基 DSD 原地前进 / 复位，2 个 mem4d 对象，lint L9 通过。unrolled 载体直接调用瓦片函数。
+修正：(1) 循环体内首次声明的池化槽位不再被当作已持有；(2) `tilegen.cost()` 用 `strides_of(K)`（chol 瓦片在调度里的价从 3,155 改为 2,758，与 tile1 拟合一致）。
+模型（行 → 外积）：GEMM n=64 2.78×，Cholesky n=64 / 128 / 256 1.37× / 1.56× / 1.85×，LU n=128 1.71×；对官方：Cholesky n=128 0.86 → 约 1.35，n=256 1.21 → 约 2.23，n=64 0.48 → 约 0.65（仍输，关键路径上的 chol / trsm 瓦片与面板粒度，需改调度，2 月）。
+验证与待办见 `batch8/README.md`：2.10 模拟器 A/B 六对；`role_chol_8x8_256` 需在服务器生成。
+
+
+## 49. batch8 第一轮 CS-3 结果（服务器 2026-12-03，`results_cs3_20261203T055850Z`）与 `tile_tmp` 修复
+
+集群恢复（SDK client 2.10.0，真机，`disable_version_check`）。12 包：6 个 row 全过；outer 只有 role LU 过，其余 5 个 cslc 报 `use of undeclared identifier`（`tile_tmp`）。
+**唯一配对（同轮）**：role LU n=128 outer 196,978 对 row 240,628，**1.222×**（−18.1%），误差均 2.4e-7。模型（包内）outer 123,707 / row 218,036，预测 1.763×，高于实测。
+row 各包（CS-3，单次）：tile1 gemm n=8 2,954；tile1 chol n=16 b=8 12,297；gemm 8×8 n=64 25,274（batch3 25,173）；chol 8×8 n=64 taskproto 66,369（batch2 68,444）；n=128 196,386（batch2 200,746）。
+**模型偏差线索**：tile1 gemm row 实测 2,954（含单 PE 固定窗口）低于模型的瓦片本身 3,799：v1_rowfmacs 常数（从 chol/lu 的变长行拟合）高估了定长行、DSD 外提的 GEMM 行形式，所以 outer 的预测加速偏高。待 outer 的 tile1 数回来后按 GEMM 单独标定。
+**失败原因**：`localgen.prune_library` 只保留被保留函数直接引用的声明；`tile_tmp` 只被它上面的 DSD 声明引用，于是被裁掉。role 载体不裁剪，所以 LU 通过；本地执行器与 lint 都不查声明，所以没发现。修复：裁剪对声明→声明取闭包；lint 新增 L13（tensor_access 读的数组必须已声明，旧包上报出、正常包无误报）。另：`tilegen` 循环尾的 DSD 前进按名字排序（原来遍历 set，顺序随字符串哈希种子变，包文本不可复现；语义不变）。
+重新生成的 12 包：outer 5 个有 `var tile_tmp`；row 包与第一轮相比只差循环尾独立 `@increment_dsd_offset` 的顺序与 JSON 写法（expected_store 解析后相同），**第一轮 row 数仍有效**。换哈希种子重新生成逐字节相同；lint 12/12；csl_tile_exec 全过。
+
+
+## 50. batch9：Cholesky 用 b=4 的块（2026-12-03；`experiments/batch9/`）
+
+所有测过的 Cholesky 包都固定 b=8（batch2 regen 手工指定），统一粒度搜索从未在 Cholesky 上跑过。cost_dag（SILICON 常数，measured 瓦片）对 8×8 网格：n=64 外积 b=4 / 8 / 16 = 39,274 / 49,528 / 97,912，行形式 56,220 / 67,870 / 132,228；n=128 外积 124,259 / 136,524 / 215,653，行形式 211,908 / 212,512 / 295,725。b=4 缩短面板链，代价是尾部更新的指令开销；n=64 外积 b=4 对官方 32,595 约 0.83（仍输，b 已近拐点）。n=128 b=4 unrolled 每 PE 69.5 KB 不可行，用 role 载体，并加 role b=8 同轮基线。混合粒度（面板细、尾部粗）与面板内按列流水不在现有搜索空间（前端要求统一块大小），2 月设计项。
+
+## §51 batch10：主表全部 kernel 用完整工作流重新生成（2026-12-03）
+审计主表每个结果的来源后，凡是手工固定参数（b=8、bine 树、v1 协议、手选 SpMV 选项）或在瓦片修复前生成的包，都改由搜索入口重新生成：
+`experiments/batch10/regen.py`（每个包的 GEN_CMD.txt 记录命令）。18 个包已通过 lint 与执行器检查；trsm_8x8_128、gemm_8x8_128、chol_8x8_256 生成超过 3 分钟，需在服务器上生成。
+工作流改动：layering.RANK = "silicon"（SILICON 常数排名）；wc.py auto 加 --dtype / --no-check，role GEMM 自动加两轴 stagger；gen gemv --tree searched 修复 json 局部导入。
+搜索选择：chol n=64 b=4 mirror_band；chol n=128 b=8 mirror_band（b=4 放不下）；LU n=128 b=8 cyclic，展开程序放得下；GEMM n=64 b=8 cyclic c=2（2.5D，需与 2D 在 CS-3 上对照）。
+MeshGEMM 专用发射器不能由通用入口重现，未重新生成。
+
+## §52 成本模型按 batch8/batch9 重拟合 + batch11 多配置包（2026-12-03）
+`experiments/fit_outer.py`：二维语句 77.1 + n/1.371（原 13.6 + n/1.141），一维 RATE 0.548，SILICON TASK=60；十个 CS-3 稠密点 rms 0.257 → 0.122，outer/row 的高估消失，b=8 对 b=4 的实测排序在 cyclic 下恢复（搜索仍在 mirror_band 下选 b=4，所以 batch11 带 chol_8x8_64_b8 作 A/B）。
+`experiments/batch11/`：31 个包（README 有基线配置表）。顺带修复：`wc.py search gemv` 现在把结果写进 gemv_tree_search.json；`gen spmv --design` 支持 --dtype；spmv_extract 把 xp 夹到列块宽度（R-MAT 的窄列块）；sparse.read_mtx 不再依赖 scipy。
+Tungsten 差距的模型分解（每两步，最后一个 PE）：heat 我们 2,862 对 Tungsten 515，其中瓦片计算 1,440、任务与接收协议 1,320；Gray-Scott 8,981 对 3,163，瓦片计算 7,521（含 8 个 reflect 边界核）；SWE 7,624 对 981，计算 3,424、协议 2,520、等待 1,680。
+§52 补充（同日）：`emit_interp.SYNC_TAIL_SEND`（指令 SENDS 45）——PE 最后一次接收之后、循环之外的发送改为阻塞的 `MOV(fout, mem)`，不再要完成任务；GEMV 包因此全程同步（matvec → 阻塞收加 → 阻塞加转发 / 阻塞发送），与 MeshGEMV 同形式。论文的 392 是异步载体时代的数；batch11 带同树换载体的 A/B（gemv_8x8_64_f16_bine）和 WaferLLM 树（twolevel2、double_twolevel2）。不死锁：阻塞发送之后该 PE 没有任何依赖其他 PE 的操作。
+
+## §53 统一成本模型 + 前 K 名实测（2026-12-03）
+三类 kernel 原来用三套常数排名（稠密 SILICON、稀疏 calib2、GEMV 树搜索自拟合），"预测最快"互不可比。`experiments/fit_unified.py` 用一组载体常数（HOP=1、LINK_W=1、TASK=45、HOP_PT=5）+ 各类瓦片开销函数，在 25 个 CS-3 点上联合拟合：rms 0.106（稠密 0.117、稀疏 0.100、GEMV 0.093）。`cost_dag.predict` 是唯一的排名函数，layering / wc.py auto、sparse.spmv_search、spmv_extract、gemv_tree_search 都改用它。LINK_W 固定为链路速率 1；自由拟合到网格边缘 0.25 只好 0.002。
+前 K 名：`wc.py auto --top K`、`spmv_extract --topk K`（键 top:1..K）、`wc.py search gemv` 保存 RS.TOP（`gen gemv --tree top:k`）；去重只去掉完全相同的设计。batch13：17 个配置 × 4 候选，`pick_best.py` 统计模型第一名命中率。

@@ -193,11 +193,15 @@ def calib2_of(A, X, h, w, N, ex):
     import cost_dag as CD, make_initial_store as MIS
     tiles = {(i, j): A[ex["rbnd"][i]:ex["rbnd"][i+1], ex["cbnd"][j]:ex["cbnd"][j+1]] for i in range(h) for j in range(w)}
     fmts = SP.choose_formats(h, w, tiles, N, "auto")
+    # an x-pipelining depth cannot exceed its column block's width (a narrow block from a skewed cut, e.g. R-MAT):
+    # clamp it, and keep the clamped value in the design so the package is built with it (2026-12-03)
+    xp = ex["xp"]
+    if isinstance(xp, (list, tuple)): ex["xp"] = [max(1, min(int(x), ex["cbnd"][j+1] - ex["cbnd"][j])) for j, x in enumerate(xp)]
     g = SP.spmv_dag(h, w, A, N, ex["tree"], fmts, ex["xp"], (ex["rbnd"], ex["cbnd"])); S, mats = SP.spmv_schedule(g, h, w, A, X)
     ok, why = S.verify(); assert ok, why
     val = MIS.run_numpy(S, mats); ref = (A.astype(np.float64) @ X.astype(np.float64)).astype(np.float32)
     err = max(float(np.abs(val[("P", i, 0)] - ref[ex["rbnd"][i]:ex["rbnd"][i+1]]).max()) for i in range(h))
-    return round(CD.simulate(S, 5, 0.5, 5, relay=False, HOP_PT=1, contention=True, SEG=40)), err, S, mats, g
+    return round(CD.predict(S)), err, S, mats, g        # the one model (2026-12-03; was calib2)
 
 
 def design_cost(A, h, w, N, rbnd, cbnd, xp, tree):
@@ -233,12 +237,12 @@ def design_cost(A, h, w, N, rbnd, cbnd, xp, tree):
 def tree_str(t): return t if isinstance(t, str) else (str(t) if isinstance(t, int) else f"({tree_str(t[0])} {tree_str(t[1])})")
 
 
-def compare(h, w, n, pattern, N=1, reorders=("none", "nnzsnake"), save=None):
+def compare(h, w, n, pattern, N=1, reorders=("none", "nnzsnake"), save=None, topk=4):
     """extracted top-K (re-ranked by calib2) vs the enumerated search, on the same (reordered) matrix"""
     A0 = SP.sparse_matrix(n, pattern, seed=0); rng = np.random.default_rng(1)
     X0 = rng.standard_normal(n).astype(np.float32) if N == 1 else rng.standard_normal((n, N)).astype(np.float32)
     print(f"{pattern} n={n} {h}x{w} N={N}")
-    summary = []; saved = {}
+    summary = []; saved = {}; pool = []        # pool: every scored design of every reorder, for the top-K shortlist
     for ro in reorders:
         A, p, q = SP.reorder(A0, ro, h, w); X = X0[q]
         enum = SP.spmv_search(h, w, A, N, ("chain", "binary"), ("auto",), (1, 2, 4), ("none",), ("uniform", "nnz"))
@@ -252,6 +256,11 @@ def compare(h, w, n, pattern, N=1, reorders=("none", "nnzsnake"), save=None):
         for c2, err, ex in scored[:4]:
             print(f"      calib2 {c2:6d} DP {ex['cost']:6.0f} err {err:.1e} rows={ex['split']:7s} cbnd {ex['cbnd']} xp {ex['xp']} tree {tree_str(ex['tree'])}")
         summary.append((ro, scored[0][0], eb["calib2"]))
+        for c2, err, ex in scored:
+            pool.append((c2, {"reorder": ro, "rbnd": list(map(int, ex["rbnd"])), "cbnd": list(map(int, ex["cbnd"])), "xp": list(map(int, ex["xp"])),
+                              "tree": ex["tree"], "calib2": c2, "dp": ex["cost"], "source": "spmv_extract"}))
+        pool.append((eb["calib2"], {"reorder": ro, "rbnd": list(map(int, eb["bounds"][0])), "cbnd": list(map(int, eb["bounds"][1])), "xp": eb["xp"],
+                                    "tree": eb["tree"], "split": eb["split"], "calib2": eb["calib2"], "source": "spmv_search"}))
         if save:
             import json
             best = scored[0][2]
@@ -259,6 +268,14 @@ def compare(h, w, n, pattern, N=1, reorders=("none", "nnzsnake"), save=None):
                                                      "tree": best["tree"], "calib2": scored[0][0], "dp": best["cost"], "source": "spmv_extract"}
             saved.setdefault("enumerated", {})[ro] = {"reorder": ro, "rbnd": list(map(int, eb["bounds"][0])), "cbnd": list(map(int, eb["bounds"][1])), "xp": eb["xp"],
                                                       "tree": eb["tree"], "split": eb["split"], "calib2": eb["calib2"], "source": "spmv_search"}
+            # TOP-K (2026-12-03): the K best designs over both reorders and both sources, as design keys top:1..K
+            pool.sort(key=lambda t: t[0]); top, seen = {}, set()
+            for c2, d in pool:
+                key = (d["reorder"], tuple(d["rbnd"]), tuple(d["cbnd"]), str(d["xp"]), str(d["tree"]))
+                if key in seen: continue
+                seen.add(key); top[str(len(top) + 1)] = d
+                if len(top) == topk: break
+            saved["top"] = top
             json.dump(saved, open(save, "w"), indent=1)
     return summary
 
@@ -266,6 +283,6 @@ def compare(h, w, n, pattern, N=1, reorders=("none", "nnzsnake"), save=None):
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser(); ap.add_argument("--grid", default="8x8"); ap.add_argument("--n", type=int, default=512); ap.add_argument("--pattern", default="plaw:12"); ap.add_argument("--N", type=int, default=1)
-    ap.add_argument("--save", default=None, help="write the best extracted design and the best enumerated design (per reorder) as JSON for `wc.py gen spmv --design`")
+    ap.add_argument("--topk", type=int, default=4, help="--save also writes the K best designs as top:1..K"); ap.add_argument("--save", default=None, help="write the best extracted design and the best enumerated design (per reorder) as JSON for `wc.py gen spmv --design`")
     a = ap.parse_args(); h, w = map(int, a.grid.split("x"))
-    summary = compare(h, w, a.n, a.pattern, a.N, save=a.save)
+    summary = compare(h, w, a.n, a.pattern, a.N, save=a.save, topk=a.topk)

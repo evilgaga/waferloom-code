@@ -44,7 +44,7 @@ rows = [   # per kernel: OUR best implementation against the STRONGEST baseline 
 ]
 fam_color = {"official": BLUE, "community": TEAL, "waferllm": ORANGE, "tungsten": PURPLE}
 fam_name = {"official": "official csl-examples", "community": "HLRS, EPCC, community LU", "waferllm": "WaferLLM", "tungsten": "Tungsten applications"}
-fig, ax = plt.subplots(figsize=(504 * PT, 150 * PT))
+fig, ax = plt.subplots(figsize=(504 * PT, 165 * PT))
 # vertical bars (2026-12-01): one bar per row of Table 3, grouped by baseline family with a gap between families
 x = []; pos = 0.0; prev = None
 for lab, b, o, fam, st in rows:
@@ -54,15 +54,22 @@ for lab, b, o, fam, st in rows:
 x = np.array(x)
 HATCH = {"hw": None, "sim": "..", "draft": "////"}
 YLO = 0.1
+def cyc(v):   # compact cycle count for the bar label: 392, 7,238, 25.2k, 814k
+    if v < 1000: return f"{v:.0f}"
+    if v < 10000: return f"{v:,.0f}"
+    if v < 100000: return f"{v/1000:.1f}k"
+    return f"{v/1000:.0f}k"
 for xi, (lab, b, o, fam, st) in zip(x, rows):
     if st == "planned":        # a slot for a comparison whose numbers are queued: dashed outline up to parity, no value
         ax.bar(xi, 1 - YLO, bottom=YLO, width=0.56, facecolor="none", edgecolor=fam_color[fam], linewidth=1.0, linestyle=(0, (2, 1.5)), zorder=3)
         ax.text(xi, 1.12, "?", ha="center", va="bottom", fontsize=8, color=fam_color[fam], zorder=4); continue
     r = b / o
     ax.bar(xi, r, width=0.56, color=fam_color[fam], edgecolor="white", linewidth=0.8, hatch=HATCH[st], zorder=3)
-    ax.text(xi, r * 1.12, f"{r:.2f}", ha="center", va="bottom", fontsize=7.5, color=INK, zorder=4)
+    # 2026-12-03: the bar carries its numbers, ratio and then "ours / baseline" cycles (Table 3 no longer lists them)
+    ax.text(xi, r * 1.10, f"{r:.2f}", ha="center", va="bottom", fontsize=7.5, color=INK, zorder=4, fontweight="bold")
+    ax.text(xi, r * 1.10 * 1.42, f"{cyc(o)}\n{cyc(b)}", ha="center", va="bottom", fontsize=5.6, color="#444", zorder=4, linespacing=0.95, bbox=dict(fc="white", ec="none", pad=0.4))
 ax.axhline(1, color=INK, lw=0.8, zorder=2)
-ax.set_yscale("log"); ax.set_ylim(YLO, 6)
+ax.set_yscale("log"); ax.set_ylim(YLO, 10)
 ax.set_yticks([0.125, 0.25, 0.5, 1, 2, 4]); ax.set_yticklabels(["1/8", "1/4", "1/2", "1", "2", "4"]); ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
 # one label per kernel: bars with the same label are consecutive table rows (sizes in Table 3, ascending)
 ticks, labels = [], []
@@ -76,13 +83,13 @@ ax.set_xlim(x[0] - 0.7, x[-1] + 1.9)
 ax.set_ylabel("speedup over baseline", fontsize=8.5)
 # an upward arrow with "better" at the top left of the plot
 xa = x[-1] + 1.35
-ax.annotate("", xy=(xa, 2.6), xytext=(xa, 1.12), arrowprops=dict(arrowstyle="-|>", color=INK, lw=1.0, mutation_scale=9), zorder=5)
-ax.text(xa, 2.9, "better", ha="center", va="bottom", fontsize=8, color=INK, zorder=5)
+ax.annotate("", xy=(xa, 3.4), xytext=(xa, 1.12), arrowprops=dict(arrowstyle="-|>", color=INK, lw=1.0, mutation_scale=9), zorder=5)
+ax.text(xa, 3.8, "better", ha="center", va="bottom", fontsize=8, color=INK, zorder=5)
 ax.grid(axis="y", color=GRID, lw=0.5, zorder=0); ax.set_axisbelow(True)
 for s in ("top", "right"): ax.spines[s].set_visible(False)
 from matplotlib.patches import Patch
-h = [Patch(color=fam_color[f], label=fam_name[f]) for f in ("official", "community", "waferllm", "tungsten")] + [Patch(facecolor="white", edgecolor="#777", hatch="..", label="simulator"), Patch(facecolor="white", edgecolor="#777", hatch="////", label="not yet measured"), Patch(facecolor="none", edgecolor="#777", linestyle=(0, (2, 1.5)), label="queued")]
-ax.legend(handles=h, loc="upper left", frameon=False, ncol=7, fontsize=6.2, handlelength=0.9, handletextpad=0.35, bbox_to_anchor=(-0.01, 1.03), columnspacing=0.5)
+h = [Patch(color=fam_color[f], label=fam_name[f]) for f in ("official", "community", "waferllm", "tungsten")] + [Patch(facecolor="white", edgecolor="#777", hatch="..", label="simulator"), Patch(facecolor="white", edgecolor="#777", hatch="////", label="not yet measured"), Patch(facecolor="none", edgecolor="#777", linestyle=(0, (2, 1.5)), label="queued"), Patch(facecolor="none", edgecolor="none", label="label: ratio, ours / baseline cycles")]
+ax.legend(handles=h, loc="upper left", frameon=False, ncol=8, fontsize=6.0, handlelength=0.9, handletextpad=0.35, bbox_to_anchor=(-0.01, 1.03), columnspacing=0.5)
 save(fig, "fig7_speedup")
 
 # ---------------------------------------------------------------- fig8: the search claim

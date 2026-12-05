@@ -1,0 +1,8 @@
+heateq9pt_4x6_t2_T30
+heateq9pt_4x6_t2_T30_sim
+heateq9pt_4x6_t2_T60
+heateq9pt_4x6_t2_T60_sim
+heateq9pt_8x8_t4_T30
+heateq9pt_8x8_t4_T30_sim
+heateq9pt_8x8_t8_T30
+heateq9pt_8x8_t8_T30_sim

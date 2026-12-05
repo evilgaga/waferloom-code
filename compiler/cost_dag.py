@@ -24,11 +24,41 @@ TILE_SCALE = 1.0
 # 1.9-2.3x optimism of the lean set; the 2D-vs-2.5D decision at n=64 keeps its silicon direction under it.  Use as
 # simulate(S, **{k: v for k, v in SILICON.items() if k != "TILE_SCALE"}) with TILE_SCALE set around the call.
 # 2026-12-02: tilegen.TILE_COST = "measured" prices the tile kernels from the pe_bench fits (experiments/fit_tile.py), so
-# the uniform factor is gone: TILE_SCALE=1.0 with the measured tile cost, rms log error 0.116 on the nine points with the
+# the uniform factor is gone: TILE_SCALE=1.0 with the measured tile cost, rms log error 0.119 on the nine points with the
 # carrier constants unchanged (the 0.170 of the factor-2.0 fit carried a bug: model_breakdown.KER priced LU's gemm_sub by
 # the RATES fallback; fixed, that fit gives 0.115).  LINK_W=1 (one word per cycle, the link rate) would give 0.105; the
 # unconstrained grid goes to LINK_W=0.5 / TASK=10 at its edge (0.102), not adopted.  2D-vs-2.5D at n=64 keeps its order.
-SILICON = dict(HOP=5, LINK_W=3, TASK=30, relay=False, HOP_PT=5, contention=True, TILE_SCALE=1.0)
+# 2026-12-03: TASK 30 -> 60 refit with the 2-D tile constants (experiments/fit_outer.py, ten batch8/batch9 CS-3 points, rms 0.122)
+# Zero-cost ops and synchronous receives (2026-12-03): a `view` is a rectangular alias of a frame emitted as nothing and
+# a `land` is the frame update of the receives that wrote straight into its ghost ring (stencil_eq), so neither costs
+# work or a TASK; a receive of a view block is a blocking @fmovs(mem, fabin) under emit_interp.SYNC_RECV (no completion
+# task, no wait mask), so its arrival carries no destination TASK.  The dense schedules have neither, so the dense fit
+# (fit_outer.py) is unchanged; the stencil models drop the protocol they were charged and the emitter does not pay.
+FREE_OPS = ("view", "land")
+SYNC_VIEW_RECV = True
+SILICON = dict(HOP=1, LINK_W=1.5, TASK=45, relay=False, HOP_PT=5, contention=True, TILE_SCALE=1.0)
+# ONE MODEL (2026-12-03, experiments/fit_unified.py): the constants above, with the dense tile constants of tilegen,
+# sparse.py's sparse tile constants and the GEMV matvec/add rate below, are fitted together on 25 CS-3 points (10 dense
+# batch8/9 + 5 batch11, 10 SpMV/SpMM batch2b, 5 f16 GEMV chains; 30 points): rms log error 0.105 (dense 0.115, sparse
+# 0.092, GEMV 0.094).  Known residual: mirror_band placements run 13-14% slower than predicted (batch11).  Every
+# search (layering / wc.py auto, spmv_extract and sparse.spmv_search, gemv_tree_search) ranks by predict().
+RATES["matvec"] = RATES["add"] = 0.16
+START = 0.0
+
+
+def predict(S):
+    """the one cost model: what every search ranks its candidates by"""
+    kw = {k: v for k, v in SILICON.items() if k != "TILE_SCALE"}
+    global TILE_SCALE
+    ts = TILE_SCALE; TILE_SCALE = SILICON["TILE_SCALE"]
+    try: return START + simulate(S, **kw)
+    finally: TILE_SCALE = ts
+
+
+def _is_view(blk):
+    import dataflow as DF
+    nm = blk.split("_")[0] if isinstance(blk, str) else blk[0]
+    return isinstance(nm, str) and DF.parse_view(nm) is not None
 
 
 def simulate(S, HOP=233.0, LINK_W=19.9, TASK=120.0, relay=True, HOP_PT=None, contention=False, overlap=None, send_wait=False, SEG=0.0, stats=None):
@@ -130,7 +160,7 @@ def simulate(S, HOP=233.0, LINK_W=19.9, TASK=120.0, relay=True, HOP_PT=None, con
                         link_free[(pe, dr)] = t + w * LINK_W; passed[(pe, dr)] = t
                     t = max(t, port_free.get(d, 0.0)) + w * LINK_W
                     port_free[d] = t
-                    t = t + TASK
+                    t = t + (0.0 if SYNC_VIEW_RECV and _is_view(blk) else TASK)
                 else:
                     # relay: store-and-forward per hop (each hop re-sends the whole block); pass-through: pipelined
                     lat = hops * (HOP + w * LINK_W) if relay else (HOP + (hops - 1) * HOP_PT + w * LINK_W)
@@ -155,6 +185,9 @@ def simulate(S, HOP=233.0, LINK_W=19.9, TASK=120.0, relay=True, HOP_PT=None, con
             touched[pe] = {b for name, flops, ins, outs in ops for b in list(ins) + list(outs)}
             for name, flops, ins, outs in ops:
                 start = max([pe_free.get(pe, 0.0)] + [ready.get((b, pe), 0.0) for b in ins])
+                if name in FREE_OPS:          # emitted as nothing: outputs ready when the inputs are, the PE is not held
+                    for b in outs: ready[(b, pe)] = max(ready.get((b, pe), 0.0), start)
+                    continue
                 seg_add = SEG if pe in seg_due else 0.0; seg_due.discard(pe)       # paid once per step, on the first op
                 _acc(pe, "idle", start - pe_free.get(pe, 0.0)); _acc(pe, "seg", seg_add)
                 start += seg_add

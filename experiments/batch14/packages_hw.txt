@@ -1,0 +1,9 @@
+# batch14 CS-3 / SDK 2.10 packages (hw dialect)
+grayscott_2x2_t4_T10_nobundle
+grayscott_2x2_t4_T20_nobundle
+grayscott_4x4_t4_T10_nobundle
+grayscott_4x4_t8_T10_nobundle
+swe_2x2_t4_T50_nobundle
+swe_8x8_t1_T100_nobundle
+swe_8x8_t1_T50_nobundle
+swe_8x8_t4_T50_nobundle

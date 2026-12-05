@@ -1,0 +1,15 @@
+{
+ "kernels": [
+  {
+   "stmt": "C[i,k] += A[i,j] * B[j,k]",
+   "formats": [
+    "coo",
+    "dense"
+   ],
+   "out_format": "dense",
+   "name": "k_CAB_coo_dense"
+  }
+ ],
+ "calib2": 10958,
+ "steps": 7
+}

@@ -1,0 +1,13 @@
+# batch8 (hw dialect, run on cs_sdk-2.10 simulator or CS-3): <name> = outer-product GEMM tiles, <name>_row = row form
+tile1_gemm_1x1_n8
+tile1_gemm_1x1_n8_row
+tile1_chol_1x1_n16_b8
+tile1_chol_1x1_n16_b8_row
+gemm_generic_cyclic_8x8_64_tiles
+gemm_generic_cyclic_8x8_64_tiles_row
+chol_generic_cyclic_8x8_64_tiles_taskproto
+chol_generic_cyclic_8x8_64_tiles_taskproto_row
+chol_generic_cyclic_8x8_128_tiles_taskproto
+chol_generic_cyclic_8x8_128_tiles_taskproto_row
+role_lu_8x8_128_v1
+role_lu_8x8_128_v1_row

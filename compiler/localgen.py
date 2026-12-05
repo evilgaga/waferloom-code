@@ -50,9 +50,9 @@ class Decls:
     materialisation / dominance, F9) and inline increments; the 1.4.0 simulator runs `const` DSDs with
     const-bound increments ~18% faster (v8/v12 reports), and does not check dominance."""
     def __init__(self, style="var"): self.items = {}; self.kw = "var" if style == "var" else "const"; self.style = style
-    def vec(self, length, stride):
-        name = f"dsd_l{length}_s{stride}"
-        self.items[name] = f"{self.kw} {name} = @get_dsd(mem1d_dsd, .{{ .tensor_access = |i|{{{length}}} -> store[i * {stride}] }});"
+    def vec(self, length, stride, mem="store"):
+        name = f"dsd_l{length}_s{stride}" + ("" if mem == "store" else f"_{mem}")
+        self.items[name] = f"{self.kw} {name} = @get_dsd(mem1d_dsd, .{{ .tensor_access = |i|{{{length}}} -> {mem}[i * {stride}] }});"
         return name
     def mem4d(self, name, r, c, expr):
         self.items[name] = f"{self.kw} {name} = @get_dsd(mem4d_dsd, .{{ .tensor_access = |r, c|{{{r}, {c}}} -> {expr} }});"
@@ -650,6 +650,16 @@ def prune_library(text, roots):
         todo.extend(g for g in ident(fns[f]) if g in fns and g not in keep)
     used = set()
     for f in keep: used |= ident(fns[f])
+    # declarations referenced by kept declarations too (2026-12-02: the tile scratch array `tile_tmp` is referenced only
+    # by the DSDs declared over it; without the closure it was pruned and cslc reported an undeclared identifier, batch8)
+    decls = {name: chunk for kind, name, chunk in parts if kind == "decl"}
+    grow = True
+    while grow:
+        grow = False
+        for name in list(used):
+            if name in decls:
+                new = ident(decls[name]) - used
+                if new: used |= new; grow = True
     out = []
     for kind, name, chunk in parts:
         if kind == "fn" and name not in keep: continue
