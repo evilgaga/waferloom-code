@@ -1,5 +1,5 @@
 """Fig. 9: measured cycles against model cycles for every Table 4 setting the model prices.
-Model = the cost_dag.predict value of the reported design (topk.json of batch13/19; Cholesky n=128 from
+Model = the cost_dag.predict value of the reported design (topk.json of batch13/19, SpMM from batch19; Cholesky n=128 from
 experiments/fit_unified.json; apps from the model.json written at generation).  Measured = Table 4 "ours"
 (kernels: CS-3; apps: SDK 2.10 simulator).
 
@@ -25,7 +25,8 @@ K = [
  ("GEMV", "8x8, 64", 299.48, 220), ("GEMV", "8x8, 256", 631.68, 604), ("GEMV", "16x16, 256", 458.92, 351),
  ("SpMV", "plaw12", 6622, 6978), ("SpMV", "d05", 10476, 10411), ("SpMV", "R-MAT", 5902, 6243),
  ("SpMV", "west0497", 2341, 2114), ("SpMV", "dwt_512", 3829, 3700), ("SpMV", "4x4, plaw12", 10329, 10439),
- ("SpMM", "d05, N=8", 15763, 17315), ("SpMM", "plaw12, N=8", 9205, 8900),
+ ("SpMM", "d05, N=8", 16520, 14967), ("SpMM", "d05, N=32", 26516, 18376),
+ ("SpMM", "plaw12, N=8", 9205, 8900), ("SpMM", "plaw12, N=32", 15021, 12782),
 ]
 A = [
  ("Heat", "4x6, 2x2", 2552, 21978), ("Heat", "8x8, 4x4", 2636, 23471), ("Heat", "8x8, 8x8", 2869, 41154),

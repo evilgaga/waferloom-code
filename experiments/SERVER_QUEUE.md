@@ -81,5 +81,11 @@ variant new = 今天的 lowering（buffered blocking send + 合并空等待的�
 说明：`experiments/batch19/README.md`。20 个包（d05/plaw12 × N=8/32，各 top-4）在 `experiments/batch19/hw/`。CS-3，每候选 3 次冷会话；数值用逐步 f16 舍入参考。
 服务器的对齐修复已合并进代码（`compiler/emit_interp.py`、`compiler/gen_lean.py`、`tests/test_sparse_fp16_alignment.py`），与本地 12-04 的改动并存；batch13 的 SpMM 包作废。
 
+### batch21：当前 lowering 下的 9 个应用配置 + 标量展开 + 瓦片放大（2026-12-05 加入）
+说明：`experiments/batch21/README.md`。30 个包在 `experiments/batch21/sim/`（`packages_sim.txt`），SDK 2.10 模拟器，每包 1 次；heat t32 的 2 个包请按 README 在服务器生成。
+先把主工作树更新到最新提交（包含 `tilegen.UNROLL_SCALAR`），只跑仓库里的包，不要用旧工作树重新生成。
+Tungsten：README 里新增 6 行（heat t16/t32、Gray-Scott 4×4 t16），并给已有配置各补一次 2T。优先级最高：结果直接替换 Table 4 的应用行。
+batch18 已完成（2026-12-05，32/32）。
+
 ## 已完成
 - batch8 第一轮（2026-12-03，`results_cs3_20261203T055850Z`，CS-3）：row 6/6 通过；outer 仅 role LU 通过（196,978 对 240,628，1.222×），其余 5 个 `tile_tmp` 未声明，已修复，见第二轮。

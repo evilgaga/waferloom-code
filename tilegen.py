@@ -282,6 +282,9 @@ def vectorise(K: Kernel) -> Tuple[List[Node], Dict]:
         # plain loops; consecutive nests with the same bounds are fused into one, so the terms of an element-wise
         # update run in one loop body (one address computation per term, no DSD set-up)
         body = _fuse_loops(list(K.body))
+        trips = _trips(body, dict(_DIMS))
+        if UNROLL_SCALAR and trips is not None and trips <= UNROLL_SCALAR:
+            body = _unroll(body, dict(_DIMS)); report["unrolled"] = trips
         def cnt(nodes): return sum(cnt(n.body) if isinstance(n, Loop) else 1 for n in nodes)
         report["scalar"] = cnt(body); report["form"] = "scalar"
         return body, report
@@ -345,6 +348,58 @@ def vectorise(K: Kernel) -> Tuple[List[Node], Dict]:
     for arr in getattr(K, "streams", {}):
         _check_stream(K, body, arr)
     return body, report
+
+
+# UNROLL_SCALAR (2026-12-05, batch18): the scalar form of a tiny tile spent ~98 cycles per cell of the 9-point update
+# (heat 4x6 t=2: 392 of 551 cycles per step), most of it loop control and run-time index arithmetic.  A scalar nest
+# whose statements execute at most UNROLL_SCALAR times in all (a 9-point update on a 4x4 tile: 144) is emitted as
+# straight-line code with constant offsets.
+# WL_UNROLL_SCALAR=0 restores the loops.
+UNROLL_SCALAR = int(__import__("os").environ.get("WL_UNROLL_SCALAR", "160"))
+
+
+def _psub(a: Aff, env: Dict[str, float]) -> Aff:
+    """partial substitution: the variables bound in env become constants"""
+    k = a.k; c = {}
+    for v, x in a.c.items():
+        if v in env: k += x * env[v]
+        else: c[v] = x
+    return Aff(c, k)
+
+
+def _esub(e, env):
+    if isinstance(e, Acc): return Acc(e.arr, tuple(_psub(d, env) for d in e.idx))
+    if isinstance(e, Bin): return Bin(e.op, _esub(e.a, env), _esub(e.b, env))
+    if isinstance(e, Call): return Call(e.fn, _esub(e.a, env))
+    return e
+
+
+def _trips(nodes: List[Node], env: Dict[str, float]) -> Optional[int]:
+    """statement executions of a nest with constant bounds, None when a bound is not known at compile time"""
+    tot = 0
+    for n in nodes:
+        if isinstance(n, Loop):
+            if any(v not in env for v in list(n.lo.c) + list(n.hi.c)): return None
+            lo, hi = int(round(n.lo.subst(env))), int(round(n.hi.subst(env)))
+            for x in range(lo, hi):
+                e2 = dict(env); e2[n.var] = x
+                t = _trips(n.body, e2)
+                if t is None: return None
+                tot += t
+        else: tot += 1
+    return tot
+
+
+def _unroll(nodes: List[Node], env: Dict[str, float]) -> List[Node]:
+    out: List[Node] = []
+    for n in nodes:
+        if isinstance(n, Loop):
+            lo, hi = int(round(n.lo.subst(env))), int(round(n.hi.subst(env)))
+            for x in range(lo, hi):
+                e2 = dict(env); e2[n.var] = x; out.extend(_unroll(n.body, e2))
+        else:
+            out.append(Assign(_esub(n.target, env), _esub(n.expr, env)))
+    return out
 
 
 class AccChain:

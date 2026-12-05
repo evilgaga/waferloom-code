@@ -14,6 +14,7 @@ experiments/*/failed_ss16/
 !experiments/batch16/hw/
 !experiments/batch18/hw/
 !experiments/batch19/hw/
+!experiments/batch21/sim/
 compiler/out_*/
 compiler/hw/
 pe_bench/**/out/

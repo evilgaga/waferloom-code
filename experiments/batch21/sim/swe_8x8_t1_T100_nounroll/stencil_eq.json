@@ -1,0 +1,25 @@
+{
+ "app": "swe",
+ "grid": [
+  8,
+  8
+ ],
+ "tile": [
+  1,
+  1
+ ],
+ "radius": 1,
+ "bc": "zero",
+ "T": 100,
+ "ops_per_body": 384,
+ "halo": "views",
+ "steps_per_body": 25,
+ "kernels": {
+  "swe_update0_1x1": 1118,
+  "swe_update1_1x1": 1118,
+  "swe_update2_1x1": 497,
+  "swe_update3_1x1": 1118,
+  "swe_update4_1x1": 1118,
+  "swe_update5_1x1": 497
+ }
+}
