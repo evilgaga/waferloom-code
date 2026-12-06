@@ -1,0 +1,4 @@
+experiments/batch24/hw/heateq9pt_100x100_t2_T30_fold_hw
+experiments/batch24/hw/heateq9pt_100x100_t2_T60_fold_hw
+experiments/batch24/hw/heateq9pt_4x6_t2_T30_plain_hw
+experiments/batch24/hw/heateq9pt_4x6_t2_T60_plain_hw

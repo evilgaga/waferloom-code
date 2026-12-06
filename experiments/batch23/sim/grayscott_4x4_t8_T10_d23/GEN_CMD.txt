@@ -1,0 +1,2 @@
+# batch23 variant d23
+env WL_BUNDLE_FIELDS=0 /usr/bin/python3 /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/stencil_eq.py --app grayscott --grid 4x4 --tile 8x8 --T 10 --kernel-form auto --arch sim --out /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/experiments/batch23/sim/grayscott_4x4_t8_T10_d23

@@ -92,5 +92,20 @@ batch18 已完成（2026-12-05，32/32）。
 **先跑探测** `heateq9pt_100x100_t2_T30/T60`，报告稳态每步后再跑其余 12 个。Tungsten 100×100 补 5 个 2T（README 列出）。
 生成前先把主工作树更新到最新提交。batch21 已完成（2026-12-05，30 PASS，Gray-Scott 4×4 t16 卡住待查）。
 
+### batch22 更新（2026-12-06）：Part A 放行 Gray-Scott 和 SWE
+探测每步 905.9，增长来自 heat 的周期边界。Gray-Scott 和 SWE 没有回绕边，现在生成并在 SDK 2.10 模拟器上跑（8 个包）：
+`python3 experiments/batch22/regen.py grayscott swe`。heat 的三个配置移到 batch24。Tungsten 100×100 的 5 个 2T 照常补跑。
+
+### batch24：heat 周期边界改用折叠放置，100×100（2026-12-06 加入）
+说明：`experiments/batch24/README.md`。生成器的设计改动 `stencil_eq.PLACE`（周期轴折叠放置），模型下 heat t2 每步在 8×8 到 64×64 上都是 640。
+- S：heat t2/t4/t8 100×100 模拟器包，T30/T60（6 个，服务器生成：`python3 experiments/batch24/regen.py heateq9pt_100x100`），取代 batch22 的 heat 行。
+- H：heat t2 100×100 CS-3 包，T30/T60（2 个，同上命令一起生成），与 batch22 探测同平台对照。
+- C：heat t2 4×6 CS-3 包，恒等放置，T30/T60（2 个，已在 `batch24/hw/`），同平台小网格点。
+优先级：S 的 t2 → H → S 的 t4/t8 → C。
+
+### batch23：瓦片核生成器的两项设计改动（2026-12-05 加入，优先于 batch22）
+说明：`experiments/batch23/README.md`。32 个包在 `experiments/batch23/sim/`，heat t32 的 4 个请在服务器生成。SDK 2.10 模拟器，每包 1 次。
+新指令形式 `@fmaxs`/`@fnegs`：若编译失败请贴错误行。batch22 的 100×100 包请在 batch23 之后用最新生成器生成（同一提交即可）。
+
 ## 已完成
 - batch8 第一轮（2026-12-03，`results_cs3_20261203T055850Z`，CS-3）：row 6/6 通过；outer 仅 role LU 通过（196,978 对 240,628，1.222×），其余 5 个 `tile_tmp` 未声明，已修复，见第二轮。

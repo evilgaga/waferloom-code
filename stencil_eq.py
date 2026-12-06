@@ -31,6 +31,30 @@ import tilegen as TG, blockdag as BD, dataflow as DF
 # (dataflow.view_name; no strip copies, two exchange rounds per phase); "strips" = the first form (xstrip/fillcols/
 # ystrip/fillrows copy kernels + strip blocks), kept for A/B
 HALO = "views"
+# PE placement of the logical tile grid (2026-12-06).  "fold": on a periodic axis, logical position i sits on
+# physical PE 2i and the second half folds back onto the odd PEs, 2(n-1-i)+1, so every logical neighbour, the
+# wrap-around pair included, lies one or two physical hops away and the halo exchange costs the same on any grid
+# (model: heat t2 per step 640 on 8x8 through 64x64; the identity placement grows 640 -> 1,141 because the wrap
+# halo crosses a whole row or column).  "auto" folds the periodic axes only; "plain" is the identity (batch7-22).
+PLACE = __import__("os").environ.get("WL_PLACE", "auto")
+assert PLACE in ("auto", "fold", "plain")
+
+
+def _fold(n):
+    """logical index -> physical index of the fold placement on an axis of n PEs"""
+    return [2 * i if 2 * i < n else 2 * (n - 1 - i) + 1 for i in range(n)]
+
+
+def placement(app, h, w):
+    """(phys_y, phys_x, log_y, log_x): logical -> physical PE index per axis and its inverse"""
+    fold = PLACE == "fold" or (PLACE == "auto" and app.bc == "periodic")
+    py_ = _fold(h) if fold else list(range(h)); px_ = _fold(w) if fold else list(range(w))
+    ly_ = [0] * h; lx_ = [0] * w
+    for i, p in enumerate(py_): ly_[p] = i
+    for i, p in enumerate(px_): lx_[p] = i
+    return py_, px_, ly_, lx_
+
+
 BUNDLE_FIELDS = __import__("os").environ.get("WL_BUNDLE_FIELDS", "0") != "0"   # default OFF since 2026-12-03 (WL_BUNDLE_FIELDS=1 restores the batch7-11 form) (2026-12-03: bundle views are mem4d and overflow SS<=16 on the 2.10 compiler); fields exchanged by one phase share one 3-D view per direction (2026-12-02); False = one view per field
 
 
@@ -49,13 +73,44 @@ class StencilApp:
         assert bc in ("periodic", "zero", "reflect")
 
 
+# PAIR_SUMS (2026-12-05, batch21): an identity of the linear combination.  Two terms of one field with the same
+# coefficient at column offsets +d and -d share the sum  p(i, j) = f(i, j-d) + f(i, j+d), computed once over every
+# frame row; the update then reads p at the row offsets.  A symmetric 9-point stencil drops from 9 vector operations
+# to 7 (one sum + six terms).  The kernel builder emits both forms and keeps the cheaper one under tilegen.cost
+# ("auto"); "off" / "on" force a form.  WL_PAIR_SUMS selects.
+PAIR_SUMS = __import__("os").environ.get("WL_PAIR_SUMS", "auto")
+_PAIR_ON = [False]                       # set by register_kernels while it builds the factored variant
+
+
 def linear(K, out, terms):
     """out(i,j) = sum c * f(i+di, j+dj) over the interior as an fmuls + fmacs chain. terms: [(c, accessor, (di, dj))]"""
+    if _PAIR_ON[0]: terms = _pair_terms(K, terms)
     for k, (c, f, (di, dj)) in enumerate(terms):
         with K.loop("i", "r", "bx+r"):
             with K.loop("j", "r", "by+r"):
                 src = f(f"i+{di}", f"j+{dj}")
                 K.assign(out("i", "j"), src * c if k == 0 else out("i", "j") + src * c)
+
+
+def _pair_terms(K, terms):
+    """rewrite (c, f, (di, -d)) + (c, f, (di, +d)) into (c, p, (di, 0)) with p = f(., j-d) + f(., j+d) over all frame
+    rows; one p per field and offset d, used by every row di whose two terms share a coefficient (at least two rows)"""
+    out, done, nscr = [], set(), 0
+    fields = {}
+    for t in terms:
+        c, f, (di, dj) = t
+        if dj != 0: fields.setdefault((id(f), abs(dj)), []).append(t)
+    for (fid, d), v in fields.items():
+        rows = []
+        for di in sorted({x[2][0] for x in v}):
+            m = [x for x in v if x[2][0] == di and x[2][1] == -d]; p_ = [x for x in v if x[2][0] == di and x[2][1] == d]
+            if len(m) == 1 and len(p_) == 1 and m[0][0] == p_[0][0]: rows.append((di, m[0], p_[0]))
+        if len(rows) < 2: continue
+        f = v[0][1]; p = K.scratch(f"pp{nscr}", (K.dims["R"], K.dims["C"])); nscr += 1
+        with K.loop("i", 0, "R"):
+            with K.loop("j", "r", "by+r"): K.assign(p("i", "j"), f("i", f"j-{d}") + f("i", f"j+{d}"))
+        for di, m, p_ in rows: out.append((m[0], p, (di, 0))); done.update((id(m), id(p_)))
+    return out + [t for t in terms if id(t) not in done]
 
 
 def interior(K, fn):
@@ -117,15 +172,25 @@ def register_kernels(app, bx, by):
     for k, ph in enumerate(app.body):
         def mk(ph=ph, k=k):
             def k_update(shapes):
-                arrays = {}
-                for f in ph.writes: arrays[f"o{f}"] = 2
-                for f in ph.reads:
-                    if f not in ph.writes: arrays[f"i{f}"] = 2                        # an in-place field is one array (o == i)
-                K = TG.Kernel(f"{app.name}_update{k}_{bx}x{by}", arrays, d)
-                K.flat_halo = True        # the update writes the interior; the sweep's extra writes land in the output frame's halo cells, overwritten by the next exchange (tilegen.FLAT_2D)
-                A = {f"o{f}": K.A(f"o{f}") for f in ph.writes}; A.update({f"i{f}": (K.A(f"o{f}") if f in ph.writes else K.A(f"i{f}")) for f in ph.reads})
-                ph.update(K, A)
-                return K
+                def make(pair):
+                    arrays = {}
+                    for f in ph.writes: arrays[f"o{f}"] = 2
+                    for f in ph.reads:
+                        if f not in ph.writes: arrays[f"i{f}"] = 2                    # an in-place field is one array (o == i)
+                    K = TG.Kernel(f"{app.name}_update{k}_{bx}x{by}", arrays, d)
+                    K.flat_halo = True    # the update writes the interior; the sweep's extra writes land in the output frame's halo cells, overwritten by the next exchange (tilegen.FLAT_2D)
+                    A = {f"o{f}": K.A(f"o{f}") for f in ph.writes}; A.update({f"i{f}": (K.A(f"o{f}") if f in ph.writes else K.A(f"i{f}")) for f in ph.reads})
+                    _PAIR_ON[0] = pair
+                    try: ph.update(K, A)
+                    finally: _PAIR_ON[0] = False
+                    K.shapes = [(bx + 2 * r, by + 2 * r)] * len(K.args())     # frames: the strides the cost comparison needs
+                    return K
+                if PAIR_SUMS == "off": return make(False)
+                if PAIR_SUMS == "on": return make(True)
+                K0, K1 = make(False), make(True)
+                if not K1.tmp: return K0                                         # no pair in this update
+                c0 = min(TG.cost_form(K0, "vector"), TG.cost_form(K0, "scalar")); c1 = min(TG.cost_form(K1, "vector"), TG.cost_form(K1, "scalar"))
+                return K1 if c1 < c0 else K0
             return k_update
         names[f"{app.name}_update{k}"] = mk()
     TG.LIBRARY.update(names)
@@ -145,11 +210,14 @@ def build(app, h, w, bx, by, T):
     r = app.r; R, C = bx + 2 * r, by + 2 * r
     names = register_kernels(app, bx, by)
     frames, strips = _blocks(app)
-    g = BD.BlockDAG(f"{app.name} {h}x{w} tiles {bx}x{by} r={r} {app.bc} T={T}")
+    PY_, PX_, LY_, LX_ = placement(app, h, w)
+    folded = PY_ != list(range(h)) or PX_ != list(range(w))
+    g = BD.BlockDAG(f"{app.name} {h}x{w} tiles {bx}x{by} r={r} {app.bc} T={T}" + (" fold" if folded else ""))
     def nbr(py, px, dy, dx):
-        y, x = py + dy, px + dx
-        if app.bc == "periodic": return (y % h, x % w)
-        return (y, x) if 0 <= y < h and 0 <= x < w else None
+        """physical PE of the logical neighbour (dy, dx) of physical PE (py, px); blocks are keyed by physical PE"""
+        y, x = LY_[py] + dy, LX_[px] + dx
+        if app.bc == "periodic": return (PY_[y % h], PX_[x % w])
+        return (PY_[y], PX_[x]) if 0 <= y < h and 0 <= x < w else None
     ghosts = set()
     for py in range(h):
         for px in range(w):
@@ -245,19 +313,20 @@ def build(app, h, w, bx, by, T):
     BD.tiles_for(S, names)
     S.zero_init = set(ghosts); S.required = set()
     DF.set_repeat(S, 0, T // 2)
-    S.stencil_app = app; S.frame = (bx, by, r); S.halo = HALO; S.bundles = sorted(bundles)
+    S.stencil_app = app; S.frame = (bx, by, r); S.halo = HALO; S.bundles = sorted(bundles); S.place = (PY_, PX_, LY_, LX_)
     real = sum(1 for o in g.ops if o.name not in ("view", "land"))
-    return S, shapes, {"ops_per_body": real, "halo": HALO, "steps_per_body": len(S.steps), "kernels": {k: round(TG.cost(K)["cycles"]) for k, K in S.tiles.items()}}
+    return S, shapes, {"ops_per_body": real, "halo": HALO, "place": "fold" if folded else "plain", "steps_per_body": len(S.steps), "kernels": {k: round(TG.cost(K)["cycles"]) for k, K in S.tiles.items()}}
 
 
 # ----------------------------------------------------------------------------------------------- data + check
 def mats_for(app, h, w, bx, by, fields0):
     """frames hold the interior tile of the global field (ghost ring zero); static frames likewise; strips zero"""
-    r = app.r; R, C = bx + 2 * r, by + 2 * r
+    r = app.r; R, C = bx + 2 * r, by + 2 * r; _, _, LY_, LX_ = placement(app, h, w)
     def frame(f):
         def get(py, px):
             t = np.zeros((R, C), np.float32)
-            if 0 <= py < h and 0 <= px < w: t[r:bx + r, r:by + r] = fields0[f][py*bx:(py+1)*bx, px*by:(px+1)*by]
+            if 0 <= py < h and 0 <= px < w:
+                ly, lx = LY_[py], LX_[px]; t[r:bx + r, r:by + r] = fields0[f][ly*bx:(ly+1)*bx, lx*by:(lx+1)*by]
             return t
         return get
     m = {}
@@ -283,12 +352,13 @@ def check_numpy(app, h, w, bx, by, T, fields0):
     U = DF.unroll(S, T // 2); U.tiles, U.tile_of, U.tile_key, U.shapes = S.tiles, S.tile_of, S.tile_key, S.shapes
     U.zero_init = S.zero_init
     mats = mats_for(app, h, w, bx, by, fields0); val = MIS.run_numpy(U, mats)
-    ref = reference(app, fields0, T); r = app.r
+    ref = reference(app, fields0, T); r = app.r; _, _, LY_, LX_ = placement(app, h, w)
     err = 0.0
     for f in app.fields:
         for py in range(h):
             for px in range(w):
-                got = val[(f, py, px)][r:bx + r, r:by + r]; want = ref[f][py*bx:(py+1)*bx, px*by:(px+1)*by]
+                ly, lx = LY_[py], LX_[px]
+                got = val[(f, py, px)][r:bx + r, r:by + r]; want = ref[f][ly*bx:(ly+1)*bx, lx*by:(lx+1)*by]
                 err = max(err, float(np.abs(got - want).max() / (np.abs(want).max() + 1e-30)))
     return err, info, S
 
@@ -296,16 +366,17 @@ def check_numpy(app, h, w, bx, by, T, fields0):
 def build_package(app, h, w, bx, by, T, fields0, arch, out, mode="segments"):
     import gen_lean, make_initial_store as MIS, check_package as CP
     S, shapes, info = build(app, h, w, bx, by, T)
-    mats = mats_for(app, h, w, bx, by, fields0); ref = reference(app, fields0, T); r = app.r
+    mats = mats_for(app, h, w, bx, by, fields0); ref = reference(app, fields0, T); r = app.r; _, _, LY_, LX_ = placement(app, h, w)
     def want(blk):
         f, py, px = blk
         if f in app.fields and 0 <= py < h and 0 <= px < w:
-            t = np.full((bx + 2 * r, by + 2 * r), np.nan, np.float32); t[r:bx + r, r:by + r] = ref[f][py*bx:(py+1)*bx, px*by:(px+1)*by]
+            ly, lx = LY_[py], LX_[px]
+            t = np.full((bx + 2 * r, by + 2 * r), np.nan, np.float32); t[r:bx + r, r:by + r] = ref[f][ly*bx:(ly+1)*bx, lx*by:(lx+1)*by]
             return t                                     # NaN = don't care (ghost ring)
         return None
     extra = lambda o, tables, stores, info_: MIS.write_stores(S, mats, want, o, 1, app.name)
     gen_lean.build(S, out, arch, app.name, bx * h, mode=mode, extra=extra)
-    json.dump({"app": app.name, "grid": [h, w], "tile": [bx, by], "radius": r, "bc": app.bc, "T": T, **info}, open(f"{out}/stencil_eq.json", "w"), indent=1)
+    json.dump({"app": app.name, "grid": [h, w], "tile": [bx, by], "radius": r, "bc": app.bc, "T": T, "phys_of_logical": S.place[:2], **info}, open(f"{out}/stencil_eq.json", "w"), indent=1)
     return CP.check(out, h, w)
 
 
@@ -487,8 +558,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--app", default="heateq9pt"); ap.add_argument("--grid", default="4x6"); ap.add_argument("--tile", default="2x2")
     ap.add_argument("--T", type=int, default=30); ap.add_argument("--arch", default="hw"); ap.add_argument("--out", default=None)
     ap.add_argument("--dsr-budget", type=int, default=None, help="override tilegen.TILE_DSR_BUDGET (0 = keep every 2-D form)"); ap.add_argument("--kernel-form", dest="kernel_form", choices=["vector", "scalar", "auto"], default=None, help="tile kernel form (tilegen.KERNEL_FORM)"); ap.add_argument("--no-flat2d", action="store_true", help="keep the mem4d form of 2-D statements (tilegen.FLAT_2D off; the DSR probes need it)"); ap.add_argument("--no-split3", action="store_true", help="keep three-operand 2-D statements whole (DSR probes)")
+    ap.add_argument("--place", default=PLACE, choices=["auto", "fold", "plain"], help="PE placement of the tile grid (fold: periodic axes folded)")
     ap.add_argument("--halo", default=HALO, choices=["views", "strips"]); ap.add_argument("--form", default="2d", choices=["2d", "1d"], help="1d: VECTORISE_2D off (A/B of the mem4d form)")
-    a = ap.parse_args(); HALO = a.halo
+    a = ap.parse_args(); HALO = a.halo; PLACE = a.place
     import tilegen as _TG
     if a.dsr_budget is not None: _TG.TILE_DSR_BUDGET = a.dsr_budget
     if a.no_split3: _TG.SPLIT3 = False
@@ -501,7 +573,7 @@ if __name__ == "__main__":
     err, info, S = check_numpy(app, h, w, bx, by, a.T, fields0)
     per, _ = model_per_step(app, h, w, bx, by)
     ks = ", ".join(f"{k.split('_')[1]} {v}" for k, v in info["kernels"].items())
-    print(f"{app.name} {h}x{w} tiles {bx}x{by} T={a.T} bc={app.bc}: tile-kernel execution vs numpy reference rel err {err:.1e}; body {info['ops_per_body']} ops / {info['steps_per_body']} steps; calib2 per time step {per:.0f}; kernel cycles {{{ks}}}")
+    print(f"{app.name} {h}x{w} tiles {bx}x{by} T={a.T} bc={app.bc} place={info['place']}: tile-kernel execution vs numpy reference rel err {err:.1e}; body {info['ops_per_body']} ops / {info['steps_per_body']} steps; calib2 per time step {per:.0f}; kernel cycles {{{ks}}}")
     if a.out:
         e2 = build_package(app, h, w, bx, by, a.T, fields0, "wse3-hw" if a.arch == "hw" else "wse3-sim-1.4", a.out)
         print(f"package {a.out}: executor vs expected {e2:.1e}")

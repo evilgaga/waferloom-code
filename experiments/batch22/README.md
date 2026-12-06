@@ -27,6 +27,16 @@ python3 experiments/batch22/regen.py                           # 其余 12 个
 - 接近 batch21 的 496 → 每步开销不随 PE 数增长，直接跑 A；
 - 明显更大（例如 >700）→ 先报告探测结果，A 暂缓。
 
+## 探测结果与放行（2026-12-06）
+探测在 CS-3 真机上跑完：T30 27,077，T60 54,255，误差 0，每步 905.9（>700）。模型把增长归因于 heat 的周期边界：回绕 halo 要穿过整行或整列。
+- **放行 Part A 的 Gray-Scott 和 SWE**（反射边界和零边界，没有回绕边，8 个包）：
+  ```
+  python3 experiments/batch22/regen.py grayscott swe
+  ```
+  如果 batch23 显示 `@fmaxs` 编译失败，Gray-Scott 用 `WL_VECTOR_MINMAX=0 python3 experiments/batch22/regen.py grayscott` 重新生成。
+- **heat 三个配置（t2/t4/t8）不再在本批生成**，改用折叠放置，见 `experiments/batch24/README.md`。
+  注意：现在的生成器默认对 heat 折叠放置，在本批重新生成 heat 得到的就是 batch24 的包。
+
 ## Tungsten（Labs simfabric，100×100）
 已有 9 个配置（heat t2 T30/T60、t4 T30、t8 T30，Gray-Scott t4/t8 T10，SWE t1 T50/T100、t4 T50）。请补 2T，用来算稳态每步：
 - heat t4 T60、heat t8 T60

@@ -1,0 +1,21 @@
+{
+ "app": "heateq9pt",
+ "grid": [
+  4,
+  6
+ ],
+ "tile": [
+  2,
+  2
+ ],
+ "radius": 1,
+ "bc": "periodic",
+ "T": 60,
+ "ops_per_body": 48,
+ "halo": "views",
+ "steps_per_body": 9,
+ "kernels": {
+  "heateq9pt_update0_2x2": 377,
+  "heateq9pt_update1_2x2": 377
+ }
+}

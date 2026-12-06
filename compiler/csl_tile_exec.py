@@ -44,10 +44,15 @@ def _translate(text: str, pyname: str = "_tile"):
         line = raw.strip()
         if line.startswith("{ var d") and line.endswith("; }"):       # materialised one-liner: { var d0 = ...; var d1 = ...; @op(...); }
             flat += [x.strip() + ";" for x in line[1:-1].strip().rstrip(";").split(";") if x.strip()]
+        elif line.startswith("@") and "); @" in line:                    # several builtins on one line (vector min: neg, max, neg)
+            flat += [x.strip() + ";" for x in line.rstrip(";").split(";") if x.strip()]
         else: flat.append(line)
     for line in flat:
         if not line or line == "}": continue
         ind = "    " * depth
+        m = re.match(r"\{ var (\w+): f32 = (.*);$", line)                  # scalar accumulator chain (tilegen AccChain)
+        if m: out.append(f"{ind}{m.group(1)} = {ex(m.group(2))}"); continue
+        if line.endswith("; }") and line.startswith("store["): line = line[:-2]  # end of an accumulator chain
         m = re.match(r"\{ var (\w+): i16 = (.*);$", line)
         if m: out.append(f"{ind}{m.group(1)} = int({ex(m.group(2))})"); continue
         m = re.match(r"while \((\w+) < (.*)\) : \(\1 \+= 1\) \{$", line)
@@ -60,6 +65,8 @@ def _translate(text: str, pyname: str = "_tile"):
         if m: out.append(f"{ind}{m.group(1)} = {ex(m.group(2))}"); continue
         m = re.match(r"@(fmovs|fadds|fsubs|fmuls|fmacs)\((.*)\);$", line)
         if m: out.append(f"{ind}{m.group(1)}(store, {ex(m.group(2))})"); continue
+        m = re.match(r"@(fmaxs|fnegs)\((.*)\);$", line)                  # vector max / negate (the scalar fmaxs helper keeps its name)
+        if m: out.append(f"{ind}v_{m.group(1)}(store, {ex(m.group(2))})"); continue
         m = re.match(r"(dsd2_\w+) = (.*);$", line)                       # in-place advance of a file-scope base
         if m: out.append(f"{ind}GS['{m.group(1)}'] = {ex(m.group(2))}"); continue
         m = re.match(r"(\w+) = (.*);$", line)
@@ -81,7 +88,10 @@ def _env():
     def fsubs(store, dst, a, b): store[dst.idx()] = val(store, a) - val(store, b)
     def fmuls(store, dst, a, s): store[dst.idx()] = val(store, a) * (val(store, s) if isinstance(s, DSD) else float(s))
     def fmacs(store, dst, a, b, s): store[dst.idx()] = val(store, a) + val(store, b) * float(s)
-    return dict(DSD=DSD, inc=inc, setlen=setlen, fmovs=fmovs, fadds=fadds, fsubs=fsubs, fmuls=fmuls, fmacs=fmacs, math=math, np=np, fmins=min, fmaxs=max)
+    def v_fmaxs(store, dst, a, b): store[dst.idx()] = np.maximum(val(store, a), val(store, b))
+    def v_fnegs(store, dst, a): store[dst.idx()] = -val(store, a)
+    return dict(DSD=DSD, inc=inc, setlen=setlen, fmovs=fmovs, fadds=fadds, fsubs=fsubs, fmuls=fmuls, fmacs=fmacs, math=math, np=np, fmins=min, fmaxs=max,
+                v_fmaxs=v_fmaxs, v_fnegs=v_fnegs)
 
 
 def run_text(text: str, store: np.ndarray, offs: dict):

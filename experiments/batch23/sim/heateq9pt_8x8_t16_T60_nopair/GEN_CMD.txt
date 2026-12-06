@@ -1,0 +1,2 @@
+# batch23 variant nopair
+env WL_BUNDLE_FIELDS=0 WL_PAIR_SUMS=off /usr/bin/python3 /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/stencil_eq.py --app heateq9pt --grid 8x8 --tile 16x16 --T 60 --kernel-form auto --arch sim --out /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/experiments/batch23/sim/heateq9pt_8x8_t16_T60_nopair

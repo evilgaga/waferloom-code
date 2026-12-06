@@ -246,6 +246,9 @@ def _shape(st: Assign, v: str) -> Optional[Tuple[str, List[Acc], List[Expr], Opt
             if vec(a) and isinstance(a, Acc) and sca(b): return ("fmuls", [a], [b], None)
             if vec(b) and isinstance(b, Acc) and sca(a): return ("fmuls", [b], [a], None)
         if e.op == "/" and vec(a) and isinstance(a, Acc) and sca(b): return ("fdivs", [a], [b], None)
+        if e.op in ("min", "max") and VECTOR_MINMAX:                      # @fmaxs; min(s, x) = -max(-s, -x) (three ops)
+            if vec(a) and isinstance(a, Acc) and sca(b): return ("f" + e.op + "s", [a], [b], None)
+            if vec(b) and isinstance(b, Acc) and sca(a): return ("f" + e.op + "s", [b], [a], None)
     return None
 
 
@@ -290,6 +293,7 @@ def vectorise(K: Kernel) -> Tuple[List[Node], Dict]:
         return body, report
     def rec(nodes: List[Node], loops: List[Loop]) -> List[Node]:
         out = []
+        if VECTOR_MINMAX: nodes = _split_minmax(nodes)
         for n in nodes:
             if isinstance(n, Assign):
                 out.append(n); continue
@@ -348,6 +352,27 @@ def vectorise(K: Kernel) -> Tuple[List[Node], Dict]:
     for arr in getattr(K, "streams", {}):
         _check_stream(K, body, arr)
     return body, report
+
+
+# VECTOR_MINMAX (2026-12-05, batch21): min/max of a vector and a scalar was a scalar loop (no vector shape), so the
+# clamp of Gray-Scott ran element by element.  max is @fmaxs(dst, src, s); min(s, x) = -max(-s, -x).  A nested clamp
+# x = max(lo, min(hi, e)) is split into one statement per bound first.  WL_VECTOR_MINMAX=0 restores the scalar loop.
+VECTOR_MINMAX = __import__("os").environ.get("WL_VECTOR_MINMAX", "1") != "0"
+
+
+def _split_minmax(nodes: List[Node]) -> List[Node]:
+    """x = op(s, e) with s scalar and e not a plain read  ->  x = e; x = op(s, x)   (recursively)"""
+    def is_scalar(e): return isinstance(e, Const)
+    out: List[Node] = []
+    for n in nodes:
+        if isinstance(n, Assign) and isinstance(n.expr, Bin) and n.expr.op in ("min", "max"):
+            a, b = n.expr.a, n.expr.b
+            s_, e_ = (a, b) if is_scalar(a) else (b, a) if is_scalar(b) else (None, None)
+            if s_ is not None and not isinstance(e_, Acc):
+                out.extend(_split_minmax([Assign(n.target, e_)]))
+                out.append(Assign(n.target, Bin(n.expr.op, s_, n.target))); continue
+        out.append(Loop(n.var, n.lo, n.hi, _split_minmax(n.body)) if isinstance(n, Loop) else n)
+    return out
 
 
 # UNROLL_SCALAR (2026-12-05, batch18): the scalar form of a tiny tile spent ~98 cycles per cell of the 9-point update
@@ -769,6 +794,8 @@ def _emit_one(K: Kernel, body, report, d, dims, name: str) -> Tuple[str, Dict]:
         elif vs.builtin == "fmacs":
             coef = vs.scalars[0] if vs.const == 1.0 else f"-{vs.scalars[0]}"
             call = f"@fmacs({dst}, {dsd(vs.srcs[0])}, {dsd(vs.srcs[1])}, {coef});"
+        elif vs.builtin == "fmaxs": call = f"@fmaxs({dst}, {dsd(vs.srcs[0])}, {vs.scalars[0]});"
+        elif vs.builtin == "fmins": call = f"@fnegs({dst}, {dsd(vs.srcs[0])}); @fmaxs({dst}, {dst}, -({vs.scalars[0]})); @fnegs({dst}, {dst});"
         else: raise ValueError(vs.builtin)
         return ("{ " + " ".join(tmps) + " " + call + " }") if tmps else call
     def emit_vec(vs: VecStmt, depth):
@@ -999,6 +1026,8 @@ def _emit_hoisted(K: Kernel, body, report, d, dims, name: str = None) -> Tuple[s
                 elif vs.builtin == "fmacs":
                     coef = vs.scalars[0] if vs.const == 1.0 else f"-{vs.scalars[0]}"
                     call = f"@fmacs({dst}, {dsd(vs.srcs[0])}, {dsd(vs.srcs[1])}, {coef});"
+                elif vs.builtin == "fmaxs": call = f"@fmaxs({dst}, {dsd(vs.srcs[0])}, {vs.scalars[0]});"
+                elif vs.builtin == "fmins": call = f"@fnegs({dst}, {dsd(vs.srcs[0])}); @fmaxs({dst}, {dst}, -({vs.scalars[0]})); @fnegs({dst}, {dst});"
                 else: raise ValueError(vs.builtin)
                 lines.append(f"{ind(depth)}{call}")
     emit_nodes(body, [], 0)
@@ -1074,6 +1103,12 @@ def choose_form(K: Kernel, dims: Dict[str, int] = None) -> str:
 def cost(K: Kernel, dims: Dict[str, int] = None) -> Dict:
     """cycles under the pe_model constants: vector statements O_DSD + len/RATE, scalar statements O_SCALAR
     (TILE_COST == "measured": 1-D vector statements O_DSD_1D + len/RATE_1D, + O_SQRT per sqrt, + O_CALL per call)"""
+    global _FORM_OVERRIDE
+    if _FORM_OVERRIDE is None and KERNEL_FORM == "auto" and not getattr(K, "streams", None):
+        # price the form the emitter will choose (2026-12-05: "auto" priced every kernel as vector)
+        f_ = choose_form(K, dims); _FORM_OVERRIDE = f_
+        try: return cost(K, dims)
+        finally: _FORM_OVERRIDE = None
     env0 = dict(K.dims, **(dims or {}))
     global _STRIDES, _DIMS
     global _SCRATCH
@@ -1097,13 +1132,33 @@ def cost(K: Kernel, dims: Dict[str, int] = None) -> Dict:
                 total += O_SCALAR + O_TERM * max(0, _nterms(n.expr) - 1)
                 if measured: total += O_SQRT * _nsqrt(n.expr)
             elif isinstance(n, AccChain): total += O_SCALAR + O_TERM * (_nterms(n.first) + sum(_nterms(e) for e in n.rest))
-            elif measured and not n.v2: total += O_DSD_1D + max(0.0, n.length.subst(env)) / RATE_1D
-            elif measured: total += O_DSD_2D + max(0.0, n.length.subst(env)) * max(0.0, n.length2.subst(env)) / RATE_2D
-            else: total += O_DSD + max(0.0, n.length.subst(env)) * (max(0.0, n.length2.subst(env)) if n.v2 else 1.0) / RATE
+            else:
+                k_ = 3 if n.builtin == "fmins" else 1                  # min = neg, max, neg
+                if measured and not n.v2: total += k_ * (O_DSD_1D + max(0.0, n.length.subst(env)) / RATE_1D)
+                elif measured and FLAT_2D and _flat_len(K, n, env) is not None: total += k_ * (O_DSD_FLAT + _flat_len(K, n, env) / RATE_FLAT)
+                elif measured: total += k_ * (O_DSD_2D + max(0.0, n.length.subst(env)) * max(0.0, n.length2.subst(env)) / RATE_2D)
+                else: total += k_ * (O_DSD + max(0.0, n.length.subst(env)) * (max(0.0, n.length2.subst(env)) if n.v2 else 1.0) / RATE)
     measured = TILE_COST == "measured"
     run(body, env0)
     if measured: total += O_CALL
     return {"cycles": total, **report}
+
+
+# a flat sweep over a halo frame is a 1-D vector: it takes the jointly fitted 1-D constants (fit_unified.json), so the
+# applications are priced by the same constant set as every kernel.  (The batch18 compute shares alone suggest 47 +
+# len / 1.22; experiments/fit_unified_40pt.json refits these two names together with all other constants.)
+O_DSD_FLAT, RATE_FLAT = O_DSD_1D, RATE_1D
+
+
+def _flat_len(K: Kernel, n: "VecStmt", env) -> Optional[float]:
+    """FLAT_2D (2026-12-05): a 2-D statement the emitter writes as one mem1d vector over the rectangle is priced as that
+    1-D vector, length (rows - 1) * row stride + cols (it was priced with the mem4d rate, ~4x too fast for a halo frame)"""
+    st = int(sum(i.coeff(n.v) * s_ for i, s_ in zip(n.dst.idx, _STRIDES.get(n.dst.arr, (1, 1)))))
+    st2 = int(sum(i.coeff(n.v2) * s_ for i, s_ in zip(n.dst.idx, _STRIDES.get(n.dst.arr, (1, 1)))))
+    cols, rows = max(0.0, n.length.subst(env)), max(0.0, n.length2.subst(env))
+    if not getattr(K, "flat_halo", False): return None    # stencil frames only: the dense tiles keep the fitted 2-D constants (fit_unified)
+    if st != 1 or st2 < cols: return None
+    return (rows - 1) * st2 + cols
 
 
 def _nsqrt(e) -> int:

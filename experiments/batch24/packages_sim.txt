@@ -1,0 +1,6 @@
+experiments/batch24/sim/heateq9pt_100x100_t2_T30_fold
+experiments/batch24/sim/heateq9pt_100x100_t2_T60_fold
+experiments/batch24/sim/heateq9pt_100x100_t4_T30_fold
+experiments/batch24/sim/heateq9pt_100x100_t4_T60_fold
+experiments/batch24/sim/heateq9pt_100x100_t8_T30_fold
+experiments/batch24/sim/heateq9pt_100x100_t8_T60_fold

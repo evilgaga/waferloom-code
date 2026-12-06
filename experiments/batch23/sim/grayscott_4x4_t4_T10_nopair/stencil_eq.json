@@ -1,0 +1,25 @@
+{
+ "app": "grayscott",
+ "grid": [
+  4,
+  4
+ ],
+ "tile": [
+  4,
+  4
+ ],
+ "radius": 1,
+ "bc": "reflect",
+ "T": 10,
+ "ops_per_body": 96,
+ "halo": "views",
+ "steps_per_body": 9,
+ "kernels": {
+  "grayscott_reflectW_4x4": 105,
+  "grayscott_reflectE_4x4": 105,
+  "grayscott_reflectN_4x4": 52,
+  "grayscott_reflectS_4x4": 52,
+  "grayscott_update0_4x4": 2211,
+  "grayscott_update1_4x4": 2211
+ }
+}

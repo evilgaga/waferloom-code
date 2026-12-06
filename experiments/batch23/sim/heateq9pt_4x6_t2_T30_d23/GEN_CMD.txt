@@ -1,0 +1,2 @@
+# batch23 variant d23
+env WL_BUNDLE_FIELDS=0 /usr/bin/python3 /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/stencil_eq.py --app heateq9pt --grid 4x6 --tile 2x2 --T 30 --kernel-form auto --arch sim --out /sessions/rcw-01xp6usyot6kjz6kwagzrqer/mnt/source/wafer_compiler/experiments/batch23/sim/heateq9pt_4x6_t2_T30_d23

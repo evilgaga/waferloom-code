@@ -47,7 +47,15 @@ START = 0.0
 
 
 def predict(S):
-    """the one cost model: what every search ranks its candidates by"""
+    """the one cost model: what every search ranks its candidates by.  A schedule with a repeated body
+    (dataflow.set_repeat: the time steps of a stencil or an application) is priced over all its repetitions: one body
+    unrolled, plus (T - 1) times the steady-state body (two unrolled bodies minus one), so pipelining across
+    iterations is credited.  Until 2026-12-05 the body was priced once whatever T was."""
+    rep = getattr(S, "repeat", None)
+    if rep is not None and rep[1] > 1:
+        import dataflow as DF
+        p1, p2 = predict(DF.unroll(S, 1)), predict(DF.unroll(S, 2))
+        return p1 + (rep[1] - 1) * (p2 - p1)
     kw = {k: v for k, v in SILICON.items() if k != "TILE_SCALE"}
     global TILE_SCALE
     ts = TILE_SCALE; TILE_SCALE = SILICON["TILE_SCALE"]

@@ -79,8 +79,8 @@ def build(S, out, arch, kind, n, matvec_dims=None, dtype="f32", layout="cyclic",
         m["dag_lean"] = CD.simulate(S, 10, 1, 30, relay=rl, HOP_PT=5, contention=True)
         m["dag_relay_interp"] = CD.simulate(S, 300, 20, 200, relay=rl)
         m["dag_lean_barrier"] = CD.simulate(S, 10, 1, 30, relay=rl, HOP_PT=5, contention=True, overlap=False)
-        m["predicted_cycles"] = m["dag_lean"]; m["lowering"] = mode; m["overlap"] = emit_interp.OVERLAP; m["streaming"] = getattr(ex, "fusion", None)
-        m["note"] = "predicted_cycles = DAG model, lean-carrier constants (HOP=10 LINK_W=1 TASK=30 HOP_PT=5, contention), relay=%s" % rl
+        m["predicted_cycles"] = CD.predict(S); m["lowering"] = mode; m["overlap"] = emit_interp.OVERLAP; m["streaming"] = getattr(ex, "fusion", None)
+        m["note"] = "predicted_cycles = cost_dag.predict (the one model, fit_unified constants; repeated bodies priced over all repetitions); dag_lean* = the earlier lean-constant DAG, kept for reference"
         json.dump(m, open(f"{out}/model.json", "w"))
     except Exception as e: print("model.json: DAG prediction skipped:", e)
     F.DISTINCT_SOURCE_COLORS = True
