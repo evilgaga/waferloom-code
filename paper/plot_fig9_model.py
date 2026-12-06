@@ -1,6 +1,6 @@
 """Fig. 9: measured cycles against model cycles for every Table 4 setting the model prices.
 Model = the cost_dag.predict value of the reported design (topk.json of batch13/19, SpMM from batch19; Cholesky n=128 from
-experiments/fit_unified.json; apps from the model.json of the batch21 packages, measured = batch21 current lowering).  Measured = Table 4 "ours"
+experiments/fit_unified.json; apps: cost_dag.predict over all T steps of the code batch21 measured, measured = batch21).  Measured = Table 4 "ours"
 (kernels: CS-3; apps: SDK 2.10 simulator).
 
 Self-contained: needs only Python 3 with matplotlib and numpy (pip install matplotlib numpy); the data are the
@@ -29,13 +29,13 @@ K = [
  ("SpMM", "plaw12, N=8", 9205, 8900), ("SpMM", "plaw12, N=32", 15021, 12782),
 ]
 A = [
- ("Heat", "4x6, 2x2", 2552, 14894), ("Heat", "8x8, 4x4", 2636, 18043), ("Heat", "8x8, 8x8", 2869, 36002),
- ("Gray-Scott", "2x2, 4x4", 10459, 19410), ("Gray-Scott", "4x4, 4x4", 10459, 20290), ("Gray-Scott", "4x4, 8x8", 17747, 50970),
- ("SWE", "8x8, 1x1", 6607, 30061), ("SWE", "2x2, 4x4", 6294, 73285), ("SWE", "8x8, 4x4", 6774, 87210),
+ ("Heat", "4x6, 2x2", 18066, 14894), ("Heat", "8x8, 4x4", 27750, 18043), ("Heat", "8x8, 8x8", 57648, 36002),
+ ("Gray-Scott", "2x2, 4x4", 40183, 19410), ("Gray-Scott", "4x4, 4x4", 40183, 20290), ("Gray-Scott", "4x4, 8x8", 102642, 50970),
+ ("SWE", "8x8, 1x1", 64760, 30061), ("SWE", "2x2, 4x4", 110306, 73285), ("SWE", "8x8, 4x4", 128306, 87210),
 ]
 
 fig, ax = plt.subplots(figsize=(3.5, 2.5))
-lo, hi = 150, 3e5
+lo, hi = 150, 4e5
 ax.axhspan(1 / 1.1, 1.1, color="#e9e9e9", lw=0, zorder=0)
 ax.axhline(1, color="#555555", lw=0.7, zorder=1)
 style = {"Cholesky": ("o", "#0072B2"), "LU": ("s", "#009E73"), "GEMV": ("^", "#E69F00"),
@@ -50,17 +50,17 @@ for g, mk in amk.items():
     ax.scatter([p[0] for p in pts], [p[1] for p in pts], marker=mk, s=20, facecolor="white",
                edgecolor="#B03A2E", linewidth=0.9, zorder=3, label=g)
 ax.set_xscale("log"); ax.set_yscale("log")
-ax.set_xlim(lo, hi); ax.set_ylim(0.6, 30)
-ax.set_yticks([0.7, 1, 2, 5, 10, 20]); ax.set_yticklabels(["0.7", "1", "2", "5", "10", "20"])
+ax.set_xlim(lo, hi); ax.set_ylim(0.4, 1.6)
+ax.set_yticks([0.4, 0.5, 0.7, 1, 1.4]); ax.set_yticklabels(["0.4", "0.5", "0.7", "1", "1.4"])
 ax.minorticks_off()
 ax.set_xlabel("Model cycles"); ax.set_ylabel("Measured / model")
-ax.text(1.1e5, 1.13, "\u00b110%", fontsize=6.5, color="#777777", va="bottom", ha="center")
+ax.text(2.2e5, 1.11, "\u00b110%", fontsize=6.5, color="#777777", va="bottom", ha="center")
 h, l = ax.get_legend_handles_labels()
-l1 = ax.legend(h[:5], l[:5], title="Kernels (CS-3)", loc="upper left", fontsize=6.5, title_fontsize=6.5,
+l1 = ax.legend(h[:5], l[:5], title="Kernels (CS-3)", loc="upper left", bbox_to_anchor=(1.02, 1.0), fontsize=6.5, title_fontsize=6.5,
                frameon=False, handletextpad=0.1, labelspacing=0.2, borderaxespad=0.1)
 l1._legend_box.align = "left"
 ax.add_artist(l1)
 l2 = ax.legend(h[5:], l[5:], title="Applications (sim.)", loc="upper left", fontsize=6.5, title_fontsize=6.5,
-               frameon=False, handletextpad=0.1, labelspacing=0.2, borderaxespad=0.1, bbox_to_anchor=(0.0, 0.6))
+               frameon=False, handletextpad=0.1, labelspacing=0.2, borderaxespad=0.1, bbox_to_anchor=(1.02, 0.42))
 l2._legend_box.align = "left"
 fig.savefig("fig9_model.svg"); fig.savefig("fig9_model.pdf"); fig.savefig("fig9_model.png")
